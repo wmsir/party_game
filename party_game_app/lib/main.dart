@@ -11,6 +11,7 @@ import 'providers/chat_provider.dart';
 import 'providers/friend_provider.dart';
 import 'providers/moment_provider.dart';
 import 'providers/room_provider.dart';
+import 'services/fwpt_telemetry_service.dart';
 import 'views/auth/login_view.dart';
 import 'views/main_frame_view.dart';
 import 'views/widgets/global_blessing_marquee.dart';
@@ -32,6 +33,7 @@ void main() async {
   await LocalStorage.init();
   GameSoundService().init();
   PartyGameApp.restoreThemeMode();
+  FwptTelemetryService.start();
 
   runApp(const PartyGameApp());
 }
