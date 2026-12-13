@@ -125,48 +125,15 @@ class AuthService {
       throw Exception('请输入短信验证码');
     }
 
-    // 优先真实请求云端后端执行手机验证码核验登录
-    try {
-      final user = await ApiService().loginWithPhone(cleanPhone, cleanCode);
-      if (user != null) {
-        await _saveSession(user, loginType: 'phone');
-        _currentUser = user;
-        SocketService().connect(userId: user.id, nickname: user.nickname);
-        return user;
-      }
-    } catch (e) {
-      if (e.toString().contains('验证码错误') || e.toString().contains('验证码已过期')) {
-        rethrow;
-      }
+    // 严格由云端微服务执行手机验证码核验，禁止离线硬编码万能码绕过认证
+    final user = await ApiService().loginWithPhone(cleanPhone, cleanCode);
+    if (user == null) {
+      throw Exception('验证码错误或已过期，请重新获取后登录');
     }
-
-    // 离线容灾回退核验
-    final isUniversal = cleanCode == '888888' || cleanCode == '666666' || cleanCode == '123456';
-    if (!isUniversal && _lastMockCode != null && _lastMockCode != cleanCode) {
-      throw Exception('验证码错误，请核对后重试');
-    }
-
-    // 本地生成或检索手机号用户
-    final suffix = cleanPhone.substring(7);
-    final localUser = UserModel(
-      id: 'U-P$suffix-${DateTime.now().millisecondsSinceEpoch % 1000}',
-      username: cleanPhone,
-      nickname: '聚会好友_$suffix',
-      avatar: '🦊',
-      phone: cleanPhone,
-      levelTitle: '聚会萌新',
-      coins: 6666,
-      diamonds: 66,
-      vipLevel: 0,
-      stamina: 100,
-      token: 'token_local_${DateTime.now().millisecondsSinceEpoch}',
-      diceCupSkin: 'CLASSIC_GOLD',
-      avatarFrame: 'FRAME_DEFAULT',
-      entranceBanner: 'BANNER_DEFAULT',
-    );
-    await _saveSession(localUser, loginType: 'phone');
-    _currentUser = localUser;
-    return localUser;
+    await _saveSession(user, loginType: 'phone');
+    _currentUser = user;
+    SocketService().connect(userId: user.id, nickname: user.nickname);
+    return user;
   }
 
   /// 游客极速体验模式 (免注册)
