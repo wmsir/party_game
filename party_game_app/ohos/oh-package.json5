@@ -3,7 +3,7 @@
   "version": "1.0.56",
   "description": "Party Game Club for HarmonyOS Next / OpenHarmony",
   "main": "",
-  "author": "fwpt",
+  "author": "fwpt.cn",
   "license": "Apache-2.0",
   "dependencies": {
     "@ohos/flutter_ohos": "3.27.0"

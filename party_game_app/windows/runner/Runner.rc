@@ -89,11 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.partygame" "\0"
+            VALUE "CompanyName", "fwpt.cn" "\0"
             VALUE "FileDescription", "party_game_app" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "party_game_app" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.partygame. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 fwpt.cn. All rights reserved." "\0"
             VALUE "OriginalFilename", "party_game_app.exe" "\0"
             VALUE "ProductName", "party_game_app" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

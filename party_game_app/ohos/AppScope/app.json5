@@ -1,7 +1,7 @@
 {
   "app": {
     "bundleName": "com.fwpt.partygame",
-    "vendor": "fwpt",
+    "vendor": "fwpt.cn",
     "versionCode": 1000000,
     "versionName": "1.0.56",
     "icon": "$media:app_icon",
