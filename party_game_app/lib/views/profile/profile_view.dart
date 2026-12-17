@@ -7,6 +7,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_version.dart';
 import '../../core/sound/game_sound_service.dart';
 import '../../core/widgets/commercial_ui_kit.dart';
+import '../../l10n/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/friend_provider.dart';
@@ -89,6 +90,96 @@ class _ProfileViewState extends State<ProfileView> {
     } else {
       if (mounted) setState(() => _isLoadingRecords = false);
     }
+  }
+
+  Future<void> _showLanguagePicker(BuildContext context) async {
+    final ctrl = LocaleController.instance;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetCtx).size.height * 0.72,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.language, color: AppColors.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          ctrl.t('languageSection'),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      ListTile(
+                        title: Text(ctrl.t('languageFollowSystem')),
+                        subtitle: Text(
+                          LocaleController.nativeNameOf(LocaleController.detectSystemLocale()),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: ctrl.isFollowingSystem
+                            ? const Icon(Icons.check, color: AppColors.primary)
+                            : null,
+                        onTap: () async {
+                          await ctrl.setLocale('auto');
+                          if (!sheetCtx.mounted) return;
+                          Navigator.of(sheetCtx).pop();
+                          if (mounted) {
+                            setState(() {});
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('${ctrl.t('languageUpdated')}: ${ctrl.currentNativeName}')),
+                            );
+                          }
+                        },
+                      ),
+                      const Divider(height: 1),
+                      ...LocaleController.supportedLocales.map((opt) {
+                        final selected = !ctrl.isFollowingSystem && ctrl.localeCode == opt.code;
+                        return ListTile(
+                          title: Text(opt.nativeName),
+                          trailing: selected
+                              ? const Icon(Icons.check, color: AppColors.primary)
+                              : null,
+                          onTap: () async {
+                            await ctrl.setLocale(opt.code);
+                            if (!sheetCtx.mounted) return;
+                            Navigator.of(sheetCtx).pop();
+                            if (mounted) {
+                              setState(() {});
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('${ctrl.t('languageUpdated')}: ${opt.nativeName}')),
+                              );
+                            }
+                          },
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _onRefresh() async {
@@ -831,6 +922,22 @@ class _ProfileViewState extends State<ProfileView> {
                   onTap: () {
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const DressingShopView()));
                   },
+                ),
+                Divider(height: 1, color: AppColors.adaptiveBorder(context)),
+                ListTile(
+                  leading: const Icon(Icons.language, color: AppColors.primary),
+                  title: Text(
+                    LocaleController.instance.t('languageSection'),
+                    style: TextStyle(color: AppColors.adaptiveTextPrimary(context), fontWeight: FontWeight.w500),
+                  ),
+                  subtitle: Text(
+                    LocaleController.instance.isFollowingSystem
+                        ? '${LocaleController.instance.t('languageFollowSystem')} (${LocaleController.instance.currentNativeName})'
+                        : LocaleController.instance.currentNativeName,
+                    style: TextStyle(color: AppColors.adaptiveTextMuted(context), fontSize: 11),
+                  ),
+                  trailing: Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.adaptiveTextSecondary(context)),
+                  onTap: () => _showLanguagePicker(context),
                 ),
                 Divider(height: 1, color: AppColors.adaptiveBorder(context)),
                 SwitchListTile(

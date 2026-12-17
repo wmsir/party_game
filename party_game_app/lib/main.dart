@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'core/constants/app_theme.dart';
 import 'core/sound/game_sound_service.dart';
 import 'core/storage/local_storage.dart';
+import 'l10n/app_localizations.dart';
 import 'providers/auth_provider.dart';
 import 'providers/chat_provider.dart';
 import 'providers/friend_provider.dart';
@@ -31,6 +32,7 @@ void main() async {
 
   // 初始化本地持久化与音频触感引擎
   await LocalStorage.init();
+  await LocaleController.instance.init();
   GameSoundService().init();
   PartyGameApp.restoreThemeMode();
   FwptTelemetryService.start();
@@ -86,24 +88,23 @@ class PartyGameApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => RoomProvider()),
         ChangeNotifierProvider(create: (_) => MomentProvider()),
       ],
-      child: ValueListenableBuilder<ThemeMode>(
-        valueListenable: themeModeNotifier,
-        builder: (context, currentThemeMode, _) {
+      child: AnimatedBuilder(
+        animation: Listenable.merge([themeModeNotifier, LocaleController.instance]),
+        builder: (context, _) {
+          final currentThemeMode = themeModeNotifier.value;
+          final l10n = LocaleController.instance;
           return MaterialApp(
             navigatorKey: PartyGameApp.navigatorKey,
             scaffoldMessengerKey: PartyGameApp.messengerKey,
-            title: '聚会桌游吧 (PartyGame Club)',
+            title: l10n.t('appName'),
             debugShowCheckedModeBanner: false,
             localizationsDelegates: const [
               GlobalMaterialLocalizations.delegate,
               GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
             ],
-            supportedLocales: const [
-              Locale('zh', 'CN'),
-              Locale('en', 'US'),
-            ],
-            locale: const Locale('zh', 'CN'),
+            supportedLocales: LocaleController.flutterLocales,
+            locale: l10n.flutterLocale,
             theme: AppTheme.lightEyeCareTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: currentThemeMode,
@@ -122,16 +123,19 @@ class PartyGameApp extends StatelessWidget {
                 systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
               );
 
-              return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: overlayStyle,
-                child: MediaQuery(
-                  data: mq.copyWith(textScaler: clampedScaler),
-                  child: Stack(
-                    children: [
-                      if (child != null) child,
-                      // 全服大喇叭与盛典跑马灯：置顶于全 App 最上层（覆盖所有子路由、全屏弹窗与对话框）
-                      const GlobalBlessingMarquee(),
-                    ],
+              return Directionality(
+                textDirection: l10n.textDirection,
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: overlayStyle,
+                  child: MediaQuery(
+                    data: mq.copyWith(textScaler: clampedScaler),
+                    child: Stack(
+                      children: [
+                        if (child != null) child,
+                        // 全服大喇叭与盛典跑马灯：置顶于全 App 最上层（覆盖所有子路由、全屏弹窗与对话框）
+                        const GlobalBlessingMarquee(),
+                      ],
+                    ),
                   ),
                 ),
               );
