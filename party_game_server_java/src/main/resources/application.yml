@@ -44,7 +44,7 @@ management:
       show-details: when_authorized
 
 party:
-  public-base-url: ${PARTY_PUBLIC_BASE_URL:http://localhost:9001}
+  public-base-url: ${PARTY_PUBLIC_BASE_URL:https://fwpt.cn/party-game}
   cors:
     allowed-origins: ${PARTY_CORS_ALLOWED_ORIGINS:https://fwpt.cn,https://*.fwpt.cn,http://localhost:*,http://127.0.0.1:*}
   ws:
@@ -52,6 +52,11 @@ party:
   auth:
     allow-passwordless-phone: ${PARTY_ALLOW_PASSWORDLESS_PHONE:false}
     token-secret: ${PARTY_AUTH_TOKEN_SECRET:}
+  auth-center:
+    enabled: ${PARTY_AUTH_CENTER_ENABLED:true}
+    jwks-url: ${PARTY_AUTH_CENTER_JWKS_URL:https://fwpt.cn/auth/.well-known/jwks.json,https://auth.fwpt.cn/.well-known/jwks.json}
+    issuer: ${PARTY_AUTH_CENTER_ISSUER:https://fwpt.cn/auth,https://auth.fwpt.cn}
+    allowed-audiences: ${PARTY_AUTH_CENTER_ALLOWED_AUDIENCES:party-game,party_game,party,fwpt-all}
   oneid:
     base-url: ${PARTY_ONEID_BASE_URL:https://fwpt.cn}
   sms:

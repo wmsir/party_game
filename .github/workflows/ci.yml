@@ -1,0 +1,57 @@
+name: CI Checks (Backend Tests & Flutter Analyze/Test)
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+
+jobs:
+  backend-test:
+    name: Java Backend Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+          cache-dependency-path: party_game_server_java/pom.xml
+
+      - name: Run Maven Unit Tests
+        working-directory: party_game_server_java
+        run: mvn -B test
+
+  flutter-check:
+    name: Flutter Analyze & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: '3.27.x'
+          cache: true
+
+      - name: Flutter Pub Get
+        working-directory: party_game_app
+        run: flutter pub get
+
+      - name: Dart Analyze
+        working-directory: party_game_app
+        run: dart analyze
+
+      - name: Flutter Unit & Widget Tests
+        working-directory: party_game_app
+        run: flutter test

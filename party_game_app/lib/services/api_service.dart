@@ -10,7 +10,7 @@ import '../models/shop_models.dart';
 import '../core/storage/local_storage.dart';
 
 /// 真实远程与本地多环境自适应网络服务层
-/// 默认接入云端微服务: http://39.97.158.22/party-game 或直连 9001 端口
+/// 默认通过 HTTPS 接入云端微服务网关: https://fwpt.cn/party-game
 class ApiService {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
@@ -20,8 +20,6 @@ class ApiService {
 
   static const List<String> _defaultEndpoints = [
     'https://fwpt.cn/party-game',
-    'http://39.97.158.22/party-game',
-    'http://39.97.158.22:9001',
     'http://127.0.0.1:9001',
   ];
 

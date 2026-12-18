@@ -16,10 +16,7 @@ class SocketService {
 
   static const List<String> wsUrls = [
     'wss://fwpt.cn/party-game/ws',
-    'ws://39.97.158.22/party-game/ws',
-    'ws://39.97.158.22/ws',
-    'ws://39.97.158.22:9001/party-game/ws',
-    'ws://39.97.158.22:9001/ws',
+    'wss://fwpt.cn/ws',
     'ws://127.0.0.1:9001/ws',
   ];
 

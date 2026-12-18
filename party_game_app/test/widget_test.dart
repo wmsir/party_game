@@ -8,6 +8,8 @@ import 'package:party_game_app/core/storage/local_storage.dart';
 import 'package:party_game_app/models/game_player.dart';
 import 'package:party_game_app/models/game_room_model.dart';
 import 'package:party_game_app/models/user_model.dart';
+import 'package:party_game_app/services/api_service.dart';
+import 'package:party_game_app/services/socket_service.dart';
 
 void main() {
   setUp(() async {
@@ -68,5 +70,15 @@ void main() {
 
     expect(find.text('聚会桌游吧'), findsOneWidget);
     expect(find.text('v${AppVersionInfo.versionName}'), findsOneWidget);
+  });
+
+  test('Version constants and HTTPS/WSS endpoints align with fwpt.cn without cleartext IP', () {
+    expect(AppVersionInfo.versionName, '1.0.59');
+    expect(AppVersionInfo.buildNumber, 10051527);
+    expect(AppVersionInfo.serverHost, 'https://fwpt.cn/party-game');
+    expect(ApiService.serverEndpoints.first, 'https://fwpt.cn/party-game');
+    expect(ApiService.serverEndpoints.any((u) => u.contains('39.97.158.22')), isFalse);
+    expect(SocketService.wsUrls.first, 'wss://fwpt.cn/party-game/ws');
+    expect(SocketService.wsUrls.any((u) => u.contains('39.97.158.22')), isFalse);
   });
 }

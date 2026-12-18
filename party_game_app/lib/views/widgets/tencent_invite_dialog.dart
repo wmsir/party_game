@@ -34,7 +34,7 @@ class _TencentInviteDialogState extends State<TencentInviteDialog> {
   final Set<String> _invitedFriendIds = {};
   int _currentTab = 0; // 0: 手机扫码/免装网页开玩, 1: 口令召集/好友列表
 
-  String get _webPlayUrl => 'http://39.97.158.22/party-game/play?roomId=${widget.room.roomCode}&gameType=${widget.room.gameType}';
+  String get _webPlayUrl => 'https://fwpt.cn/party-game/play?roomId=${widget.room.roomCode}&gameType=${widget.room.gameType}';
 
   String _generateShareText(String hostName) {
     return '【聚会桌游吧】🎮 房主「$hostName」正在《${widget.gameTitle}》房间【${widget.room.roomCode}】等待你的加入，三缺一速来开黑！复制本段口令打开APP即可秒进房 🎲';

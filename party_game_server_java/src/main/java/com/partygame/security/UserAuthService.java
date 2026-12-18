@@ -3,8 +3,8 @@ package com.partygame.security;
 import com.partygame.entity.User;
 import com.partygame.repository.UserRepository;
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -18,14 +18,24 @@ import java.util.Optional;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserAuthService {
 
     private static final long TOKEN_TTL_MS = 7L * 24 * 60 * 60 * 1000L;
     private static final String TOKEN_PREFIX = "PGU1.";
 
     private final UserRepository userRepository;
+    private final AuthCenterJwksVerifier authCenterJwksVerifier;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    public UserAuthService(UserRepository userRepository) {
+        this(userRepository, null);
+    }
+
+    @Autowired
+    public UserAuthService(UserRepository userRepository, AuthCenterJwksVerifier authCenterJwksVerifier) {
+        this.userRepository = userRepository;
+        this.authCenterJwksVerifier = authCenterJwksVerifier;
+    }
 
     @Value("${party.auth.token-secret:}")
     private String configuredSecret;
@@ -77,6 +87,13 @@ public class UserAuthService {
                 return verified;
             }
         }
+        if (authCenterJwksVerifier != null && authCenterJwksVerifier.isRs256Token(token)) {
+            AuthCenterJwksVerifier.AuthCenterClaims claims = authCenterJwksVerifier.verifyToken(token);
+            if (claims == null) {
+                return null;
+            }
+            return resolveAuthCenterUser(claims);
+        }
         Optional<User> dbUser = userRepository.findByToken(token);
         if (dbUser.isEmpty()) {
             return null;
@@ -88,6 +105,50 @@ public class UserAuthService {
             return null;
         }
         return u;
+    }
+
+    private User resolveAuthCenterUser(AuthCenterJwksVerifier.AuthCenterClaims claims) {
+        if (claims == null) {
+            return null;
+        }
+        if (claims.getSubject() != null && !claims.getSubject().isBlank()) {
+            Optional<User> byId = userRepository.findById(claims.getSubject());
+            if (byId.isPresent()) {
+                return byId.get();
+            }
+            Optional<User> bySubUsername = userRepository.findByUsername(claims.getSubject());
+            if (bySubUsername.isPresent()) {
+                return bySubUsername.get();
+            }
+        }
+        if (claims.getLegacyOneId() != null) {
+            String legacyKey = "usr_oneid_" + claims.getLegacyOneId();
+            Optional<User> byLegacyId = userRepository.findById(legacyKey);
+            if (byLegacyId.isPresent()) {
+                return byLegacyId.get();
+            }
+            Optional<User> byLegacyUsername = userRepository.findByUsername(legacyKey);
+            if (byLegacyUsername.isPresent()) {
+                return byLegacyUsername.get();
+            }
+            Optional<User> byNumericId = userRepository.findById(String.valueOf(claims.getLegacyOneId()));
+            if (byNumericId.isPresent()) {
+                return byNumericId.get();
+            }
+        }
+        if (claims.getUsername() != null && !claims.getUsername().isBlank()) {
+            Optional<User> byUsername = userRepository.findByUsername(claims.getUsername());
+            if (byUsername.isPresent()) {
+                return byUsername.get();
+            }
+        }
+        if (claims.getPhone() != null && !claims.getPhone().isBlank()) {
+            Optional<User> byPhone = userRepository.findByPhone(claims.getPhone());
+            if (byPhone.isPresent()) {
+                return byPhone.get();
+            }
+        }
+        return null;
     }
 
     private User verifySignedToken(String token) {

@@ -6960,6 +6960,78 @@ public class WebPlayController {
                "        const modal = document.getElementById('gameRulesModal');\n" +
                "        if (modal) modal.style.display = 'none';\n" +
                "    };\n" +
+               "    (function initFwptDevicePing() {\n" +
+               "        if (window.__pgDevicePingStarted) return;\n" +
+               "        window.__pgDevicePingStarted = true;\n" +
+               "        const DEVICE_KEY = 'fwpt_device_id';\n" +
+               "        const LEGACY_DEVICE_KEY = 'fwpt_anon_device_id_v1';\n" +
+               "        const OPTOUT_KEY = 'fwpt_telemetry_optout';\n" +
+               "        const HEARTBEAT_MS = 30 * 60 * 1000;\n" +
+               "        function isOptedOut() {\n" +
+               "            try { const v = localStorage.getItem(OPTOUT_KEY); return v === '1' || v === 'true'; } catch (e) { return false; }\n" +
+               "        }\n" +
+               "        function randomHex32() {\n" +
+               "            try {\n" +
+               "                if (window.crypto && typeof window.crypto.getRandomValues === 'function') {\n" +
+               "                    const arr = new Uint8Array(16);\n" +
+               "                    window.crypto.getRandomValues(arr);\n" +
+               "                    return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');\n" +
+               "                }\n" +
+               "            } catch (e) {}\n" +
+               "            let out = ''; for (let i = 0; i < 32; i++) out += Math.floor(Math.random() * 16).toString(16); return out;\n" +
+               "        }\n" +
+               "        function getDeviceId() {\n" +
+               "            try {\n" +
+               "                const existing = localStorage.getItem(DEVICE_KEY) || localStorage.getItem(LEGACY_DEVICE_KEY);\n" +
+               "                if (existing && /^[a-zA-Z0-9._:-]{12,64}$/.test(existing)) {\n" +
+               "                    localStorage.setItem(DEVICE_KEY, existing);\n" +
+               "                    return existing;\n" +
+               "                }\n" +
+               "                const fresh = randomHex32();\n" +
+               "                localStorage.setItem(DEVICE_KEY, fresh);\n" +
+               "                return fresh;\n" +
+               "            } catch (e) { return randomHex32(); }\n" +
+               "        }\n" +
+               "        function detectOs() {\n" +
+               "            const ua = (navigator && navigator.userAgent) || '';\n" +
+               "            if (/OpenHarmony|HarmonyOS/i.test(ua)) return 'harmonyos';\n" +
+               "            if (/Android/i.test(ua)) return 'android';\n" +
+               "            if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';\n" +
+               "            if (/Windows/i.test(ua)) return 'windows';\n" +
+               "            if (/Macintosh|Mac OS/i.test(ua)) return 'macos';\n" +
+               "            if (/Linux/i.test(ua)) return 'linux';\n" +
+               "            return 'web';\n" +
+               "        }\n" +
+               "        function sendDevicePing() {\n" +
+               "            if (isOptedOut() || typeof fetch !== 'function') return;\n" +
+               "            const endpoint = (location && (location.hostname === 'fwpt.cn' || location.hostname === 'www.fwpt.cn'))\n" +
+               "                ? '/api/v1/inquiry/device-ping'\n" +
+               "                : 'https://fwpt.cn/api/v1/inquiry/device-ping';\n" +
+               "            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;\n" +
+               "            const t = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;\n" +
+               "            fetch(endpoint, {\n" +
+               "                method: 'POST',\n" +
+               "                headers: { 'Content-Type': 'application/json' },\n" +
+               "                body: JSON.stringify({\n" +
+               "                    appKey: 'party',\n" +
+               "                    platform: 'web',\n" +
+               "                    deviceId: getDeviceId(),\n" +
+               "                    appVersion: '1.0.59',\n" +
+               "                    os: detectOs(),\n" +
+               "                    channel: 'web',\n" +
+               "                    locale: ((navigator && navigator.language) || '').slice(0, 24),\n" +
+               "                    screen: (window.screen && window.screen.width && window.screen.height) ? (window.screen.width + 'x' + window.screen.height) : ''\n" +
+               "                }),\n" +
+               "                keepalive: true,\n" +
+               "                credentials: 'omit',\n" +
+               "                signal: ctrl ? ctrl.signal : undefined\n" +
+               "            }).catch(() => {}).finally(() => { if (t) clearTimeout(t); });\n" +
+               "        }\n" +
+               "        setTimeout(() => {\n" +
+               "            sendDevicePing();\n" +
+               "            setInterval(() => { if (!document.hidden) sendDevicePing(); }, HEARTBEAT_MS);\n" +
+               "        }, 5000);\n" +
+               "    })();\n" +
                "    window.onload = () => {\n" +
                "        const savedTheme = localStorage.getItem('pg_web_theme');\n" +
                "        const colorMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;\n" +

@@ -88,7 +88,7 @@ class AppVersionInfo {{
   static const int buildNumber = {new_build_number};
   static const String buildTime = '{now.strftime("%Y-%m-%d %H:%M")}';
   static const String buildTag = 'RELEASE-BUILD';
-  static const String serverHost = '39.97.158.22:9001';
+  static const String serverHost = 'https://fwpt.cn/party-game';
   static const String releaseHighlights = '个人主页电竞体能专属卡片 · 幸运夺宝严控概率与双重保底 · 商业化体验完善';
 }}
 """
