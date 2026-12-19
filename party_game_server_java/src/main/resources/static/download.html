@@ -6,18 +6,19 @@
     <title>聚会桌游吧 · 官方门户与 Android 客户端下载 ({{VERSION}})</title>
     <style>
         :root {
-            --bg-page: #f3f7fc;
+            --bg-page: #fbfcfe;
             --bg-gradient:
-                radial-gradient(ellipse 75% 45% at 15% 5%, rgba(16, 185, 129, 0.14), transparent 55%),
-                radial-gradient(ellipse 65% 42% at 88% 12%, rgba(245, 158, 11, 0.11), transparent 50%),
-                linear-gradient(180deg, #f6f9fd 0%, #ebf1f8 100%);
-            --surface: rgba(255, 255, 255, 0.88);
+                radial-gradient(960px 540px at 8% -8%, rgba(5, 150, 105, 0.085), transparent 62%),
+                radial-gradient(760px 460px at 94% 4%, rgba(245, 158, 11, 0.075), transparent 58%),
+                radial-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px);
+            --bg-size: auto, auto, 24px 24px;
+            --surface: rgba(255, 255, 255, 0.94);
             --surface-solid: #ffffff;
-            --surface-soft: #f8fafc;
+            --surface-soft: #f3f6fb;
             --text-main: #0f172a;
             --text-secondary: #334155;
             --text-muted: #52637a;
-            --border: rgba(148, 163, 184, 0.28);
+            --border: rgba(15, 23, 42, 0.09);
             --emerald: #059669;
             --emerald-deep: #047857;
             --emerald-link: #047857;
@@ -54,6 +55,7 @@
             font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
             background-color: var(--bg-page);
             background-image: var(--bg-gradient);
+            background-size: var(--bg-size, auto);
             background-attachment: fixed;
             color: var(--text-main);
             min-height: 100dvh;
@@ -440,8 +442,7 @@
             };
             var saved = '';
             try { saved = localStorage.getItem('pg_web_theme') || ''; } catch (e) {}
-            var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-            applyPortalTheme(saved ? saved === 'dark' : Boolean(prefersDark));
+            applyPortalTheme(saved === 'dark');
 
             var rawDl = '{{DOWNLOAD_URL}}';
             var fullUrl = (rawDl.indexOf('http') === 0) ? rawDl : (window.location.origin + (rawDl.charAt(0) === '/' ? rawDl : '/' + rawDl));
