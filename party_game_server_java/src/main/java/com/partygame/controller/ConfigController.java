@@ -62,8 +62,8 @@ public class ConfigController {
         stats.put("totalUsers", userRepository.count());
         stats.put("totalBattleRecords", battleRecordRepository.count());
         stats.put("propDisplayDurationSeconds", configService.getPropDisplayDuration());
-        stats.put("serviceArchitecture", "Java 17 (Spring Boot 3 + JPA + MySQL + WebSocket)");
-        stats.put("database", "Aliyun RDS MySQL (party_game_db)");
+        stats.put("serviceArchitecture", "高并发实时联机对局服务");
+        stats.put("database", "托管关系型云数据库");
         return ResponseEntity.ok(createSuccess(stats));
     }
 
