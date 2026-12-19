@@ -23,6 +23,51 @@ import java.util.stream.Collectors;
 public class AdminAuthService {
 
     private static final long SESSION_TTL_MS = 12L * 60 * 60 * 1000;
+    private static final int MAX_LOGIN_FAILURES = 5;
+    private static final long FAIL_WINDOW_MS = 10L * 60 * 1000;
+    private static final long LOCKOUT_MS = 15L * 60 * 1000;
+
+    private static class LoginAttemptState {
+        int failures;
+        long windowStart;
+        long lockedUntil;
+    }
+
+    private final Map<String, LoginAttemptState> loginAttempts = new ConcurrentHashMap<>();
+
+    private boolean isLockedOut(String key) {
+        LoginAttemptState st = loginAttempts.get(key);
+        if (st == null) return false;
+        long now = System.currentTimeMillis();
+        if (st.lockedUntil > now) {
+            return true;
+        }
+        if (now - st.windowStart > FAIL_WINDOW_MS) {
+            loginAttempts.remove(key);
+        }
+        return false;
+    }
+
+    private void recordLoginFailure(String key) {
+        long now = System.currentTimeMillis();
+        loginAttempts.compute(key, (k, st) -> {
+            if (st == null || now - st.windowStart > FAIL_WINDOW_MS) {
+                st = new LoginAttemptState();
+                st.windowStart = now;
+                st.failures = 1;
+            } else {
+                st.failures++;
+            }
+            if (st.failures >= MAX_LOGIN_FAILURES) {
+                st.lockedUntil = now + LOCKOUT_MS;
+            }
+            return st;
+        });
+    }
+
+    private void clearLoginFailures(String key) {
+        loginAttempts.remove(key);
+    }
 
     @Getter
     public static class AdminSession {
@@ -57,12 +102,18 @@ public class AdminAuthService {
             return null;
         }
         String cleanUser = username.trim();
+        String throttleKey = cleanUser.toLowerCase();
+        if (isLockedOut(throttleKey)) {
+            log.warn("[AdminAuth] Locked out brute-force admin login attempt for {}", cleanUser);
+            return null;
+        }
         long expiresAt = System.currentTimeMillis() + SESSION_TTL_MS;
 
         if ("admin".equalsIgnoreCase(cleanUser)) {
             if (adminPasswordHash != null && !adminPasswordHash.isBlank()) {
                 try {
                     if (passwordEncoder.matches(password, adminPasswordHash.trim())) {
+                        clearLoginFailures(throttleKey);
                         return new AdminSession("admin", "系统总开发者", "SYSTEM_DEVELOPER", expiresAt);
                     }
                 } catch (Exception e) {
@@ -73,6 +124,7 @@ public class AdminAuthService {
                 byte[] inputBytes = password.getBytes(StandardCharsets.UTF_8);
                 byte[] expectedBytes = adminPlainPassword.trim().getBytes(StandardCharsets.UTF_8);
                 if (MessageDigest.isEqual(inputBytes, expectedBytes)) {
+                    clearLoginFailures(throttleKey);
                     return new AdminSession("admin", "系统总开发者", "SYSTEM_DEVELOPER", expiresAt);
                 }
             }
@@ -88,6 +140,7 @@ public class AdminAuthService {
             try {
                 User user = userService.passwordLogin(cleanUser, password);
                 if (user != null) {
+                    clearLoginFailures(throttleKey);
                     String display = (user.getNickname() != null && !user.getNickname().isBlank())
                             ? user.getNickname()
                             : user.getUsername();
@@ -98,6 +151,7 @@ public class AdminAuthService {
             }
         }
 
+        recordLoginFailure(throttleKey);
         return null;
     }
 

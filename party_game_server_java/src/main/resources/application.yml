@@ -62,7 +62,7 @@ party:
   sms:
     sandbox-mode: ${PARTY_SMS_SANDBOX:false}
   payment:
-    sandbox-enabled: ${PARTY_PAYMENT_SANDBOX:true}
+    sandbox-enabled: ${PARTY_PAYMENT_SANDBOX:false}
   admin:
     password-hash: ${PARTY_ADMIN_PASSWORD_HASH:}
     password: ${PARTY_ADMIN_PASSWORD:}

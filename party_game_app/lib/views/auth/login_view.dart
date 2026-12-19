@@ -222,7 +222,7 @@ class _LoginViewState extends State<LoginView> with SingleTickerProviderStateMix
   }
 
   void _showTrialSmsDialog() {
-    final phoneCtrl = TextEditingController(text: '13812345678');
+    final phoneCtrl = TextEditingController();
     final codeCtrl = TextEditingController();
     bool isSending = false;
     int countdown = 0;
