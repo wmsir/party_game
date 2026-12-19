@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_version.dart';
 import '../../core/widgets/commercial_ui_kit.dart';
+import '../../l10n/app_localizations.dart';
 import '../../main.dart';
 import '../../models/saved_account_model.dart';
 import '../../providers/auth_provider.dart';
@@ -494,6 +495,7 @@ class _LoginViewState extends State<LoginView> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final isDark = AppColors.isDarkMode(context);
+    final l10n = LocaleController.instance;
 
     return Scaffold(
       body: SafeArea(
@@ -509,7 +511,9 @@ class _LoginViewState extends State<LoginView> with SingleTickerProviderStateMix
                     alignment: Alignment.centerRight,
                     child: IconButton(
                       onPressed: () => PartyGameApp.toggleThemeMode(context),
-                      tooltip: isDark ? '切换明亮护眼模式' : '切换暗夜模式',
+                      tooltip: isDark
+                          ? l10n.t('switchToLightTheme')
+                          : l10n.t('switchToDarkTheme'),
                       icon: Icon(
                         isDark ? Icons.wb_sunny_rounded : Icons.nightlight_round,
                         color: isDark ? const Color(0xFFFBBF24) : AppColors.primary,
@@ -822,7 +826,7 @@ class _LoginViewState extends State<LoginView> with SingleTickerProviderStateMix
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '聚会桌游吧 v${AppVersionInfo.versionName} · 构建: ${AppVersionInfo.buildTime}',
+                        '${l10n.t('appName')} v${AppVersionInfo.versionName} · ${l10n.t('aboutBuildShortLabel')}: ${AppVersionInfo.buildTime}',
                         style: TextStyle(
                           color: AppColors.adaptiveTextMuted(context),
                           fontSize: 11,
@@ -840,15 +844,15 @@ class _LoginViewState extends State<LoginView> with SingleTickerProviderStateMix
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 4,
                 children: [
-                  Text('登录即代表同意', style: TextStyle(color: AppColors.adaptiveTextMuted(context), fontSize: 11)),
+                  Text(l10n.t('legalAgreePrefixLogin'), style: TextStyle(color: AppColors.adaptiveTextMuted(context), fontSize: 11)),
                   InkWell(
                     onTap: () => LegalAgreementDialog.show(context),
-                    child: const Text('《用户服务协议》', style: TextStyle(color: AppColors.primaryLight, fontSize: 11, fontWeight: FontWeight.bold)),
+                    child: Text(l10n.t('legalTermsOfService'), style: const TextStyle(color: AppColors.primaryLight, fontSize: 11, fontWeight: FontWeight.bold)),
                   ),
-                  Text('与', style: TextStyle(color: AppColors.adaptiveTextMuted(context), fontSize: 11)),
+                  Text(l10n.t('legalAnd'), style: TextStyle(color: AppColors.adaptiveTextMuted(context), fontSize: 11)),
                   InkWell(
                     onTap: () => LegalAgreementDialog.show(context, isPrivacy: true),
-                    child: const Text('《隐私保护声明》', style: TextStyle(color: AppColors.primaryLight, fontSize: 11, fontWeight: FontWeight.bold)),
+                    child: Text(l10n.t('legalPrivacyPolicy'), style: const TextStyle(color: AppColors.primaryLight, fontSize: 11, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),

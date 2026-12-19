@@ -512,6 +512,7 @@ class _ProfileViewState extends State<ProfileView> {
     }
 
     final isDark = AppColors.isDarkMode(context);
+    final l10n = LocaleController.instance;
 
     return Scaffold(
       backgroundColor: AppColors.adaptiveBgDark(context),
@@ -525,7 +526,9 @@ class _ProfileViewState extends State<ProfileView> {
               isDark ? Icons.wb_sunny_rounded : Icons.nightlight_round,
               color: isDark ? const Color(0xFFFBBF24) : AppColors.primary,
             ),
-            tooltip: isDark ? '切换护眼浅色模式' : '切换夜店暗夜模式',
+            tooltip: isDark
+                ? l10n.t('switchToLightTheme')
+                : l10n.t('switchToDarkTheme'),
             onPressed: () => PartyGameApp.toggleThemeMode(context),
           ),
         ],
@@ -980,8 +983,8 @@ class _ProfileViewState extends State<ProfileView> {
                 Divider(height: 1, color: AppColors.adaptiveBorder(context)),
                 ListTile(
                   leading: Icon(Icons.policy_outlined, color: AppColors.adaptivePrimary(context)),
-                  title: Text('用户协议与隐私保护', style: TextStyle(color: AppColors.adaptiveTextPrimary(context), fontWeight: FontWeight.w500)),
-                  subtitle: Text('查看服务条款、绿色健康娱乐及隐私政策', style: TextStyle(color: AppColors.adaptiveTextMuted(context), fontSize: 11)),
+                  title: Text(l10n.t('legalSectionTitle'), style: TextStyle(color: AppColors.adaptiveTextPrimary(context), fontWeight: FontWeight.w500)),
+                  subtitle: Text(l10n.t('legalSectionSubtitle'), style: TextStyle(color: AppColors.adaptiveTextMuted(context), fontSize: 11)),
                   trailing: Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.adaptiveTextSecondary(context)),
                   onTap: () => LegalAgreementDialog.show(context),
                 ),
@@ -1218,6 +1221,7 @@ class _ProfileViewState extends State<ProfileView> {
   }
 
   Widget _buildVersionAndCacheCard(BuildContext context, AuthProvider auth) {
+    final l10n = LocaleController.instance;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1247,7 +1251,7 @@ class _ProfileViewState extends State<ProfileView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '官方客户端版本与系统状态',
+                      l10n.t('aboutVersionCardTitle'),
                       style: TextStyle(
                         color: AppColors.adaptiveTextPrimary(context),
                         fontWeight: FontWeight.bold,
@@ -1255,7 +1259,7 @@ class _ProfileViewState extends State<ProfileView> {
                       ),
                     ),
                     Text(
-                      '实时构建时间戳 · 防伪防旧包',
+                      l10n.t('aboutBuildWatermarkSubtitle'),
                       style: TextStyle(
                         color: AppColors.adaptiveTextMuted(context),
                         fontSize: 11,
@@ -1271,9 +1275,9 @@ class _ProfileViewState extends State<ProfileView> {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: const Color(0xFF10B981).withAlpha(80)),
                 ),
-                child: const Text(
-                  '最新发布版',
-                  style: TextStyle(
+                child: Text(
+                  l10n.t('aboutLatestReleaseBadge'),
+                  style: const TextStyle(
                     color: Color(0xFF10B981),
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -1291,11 +1295,11 @@ class _ProfileViewState extends State<ProfileView> {
             ),
             child: Column(
               children: [
-                _buildVersionInfoRow('📱 应用版本', 'v${AppVersionInfo.versionName} (Build ${AppVersionInfo.buildNumber})'),
+                _buildVersionInfoRow('📱 ${l10n.t('versionLabel')}', 'v${AppVersionInfo.versionName} (${l10n.t('aboutBuildShortLabel')} ${AppVersionInfo.buildNumber})'),
                 const SizedBox(height: 6),
-                _buildVersionInfoRow('🕒 编译构建时间', AppVersionInfo.buildTime),
+                _buildVersionInfoRow('🕒 ${l10n.t('aboutBuildTimeLabel')}', AppVersionInfo.buildTime),
                 const SizedBox(height: 6),
-                _buildVersionInfoRow('🌐 云端后端网关', '${AppVersionInfo.serverHost} (正常)'),
+                _buildVersionInfoRow('🌐 ${l10n.t('aboutServerGatewayLabel')}', '${AppVersionInfo.serverHost} (${l10n.t('aboutServerStatusNormal')})'),
               ],
             ),
           ),
@@ -1312,9 +1316,9 @@ class _ProfileViewState extends State<ProfileView> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               icon: const Icon(Icons.cleaning_services_outlined, size: 16, color: Color(0xFFD97706)),
-              label: const Text(
-                '🧹 一键彻底清除本地缓存并重置',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              label: Text(
+                '🧹 ${l10n.t('aboutClearCacheBtn')}',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
               onPressed: () => _handleCleanLocalCache(context, auth),
             ),
@@ -1332,12 +1336,17 @@ class _ProfileViewState extends State<ProfileView> {
           label,
           style: TextStyle(color: AppColors.adaptiveTextSecondary(context), fontSize: 12),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            color: AppColors.adaptiveTextPrimary(context),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppColors.adaptiveTextPrimary(context),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -1345,24 +1354,30 @@ class _ProfileViewState extends State<ProfileView> {
   }
 
   void _handleCleanLocalCache(BuildContext context, AuthProvider auth) {
+    final l10n = LocaleController.instance;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.cleaning_services_outlined, color: Color(0xFFD97706)),
-            SizedBox(width: 8),
-            Text('清理本地临时缓存', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const Icon(Icons.cleaning_services_outlined, color: Color(0xFFD97706)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                l10n.t('aboutClearCacheTitle'),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
           ],
         ),
-        content: const Text(
-          '此操作将清理本地临时渲染缓存与网络图片，保留当前登录账号与全部云端VIP及战绩数据，并立即从服务器全量同步最新资产。是否确认清理？',
-          style: TextStyle(fontSize: 13, height: 1.5),
+        content: Text(
+          l10n.t('aboutClearCacheDesc'),
+          style: const TextStyle(fontSize: 13, height: 1.5),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('取消', style: TextStyle(color: AppColors.adaptiveTextSecondary(ctx))),
+            child: Text(l10n.t('cancel'), style: TextStyle(color: AppColors.adaptiveTextSecondary(ctx))),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -1382,14 +1397,14 @@ class _ProfileViewState extends State<ProfileView> {
               await _loadData(showToast: false);
               
               messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('✨ 本地临时缓存已清理，已全量同步云端最新VIP与对战记录！'),
-                  backgroundColor: Color(0xFF10B981),
-                  duration: Duration(seconds: 3),
+                SnackBar(
+                  content: Text('✨ ${l10n.t('aboutClearCacheDone')}'),
+                  backgroundColor: const Color(0xFF10B981),
+                  duration: const Duration(seconds: 3),
                 ),
               );
             },
-            child: const Text('确认清理'),
+            child: Text(l10n.t('aboutClearCacheConfirm')),
           ),
         ],
       ),

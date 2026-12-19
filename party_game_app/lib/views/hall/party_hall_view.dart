@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/sound/game_sound_service.dart';
 import '../../core/widgets/commercial_ui_kit.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/game_player.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/room_provider.dart';
@@ -528,7 +529,9 @@ class _PartyHallViewState extends State<PartyHallView> {
               color: isDark ? const Color(0xFFFBBF24) : const Color(0xFF6366F1),
               size: 21,
             ),
-            tooltip: isDark ? '切换为明亮护眼模式' : '切换为夜店暗黑模式',
+            tooltip: isDark
+                ? LocaleController.instance.t('switchToLightTheme')
+                : LocaleController.instance.t('switchToDarkTheme'),
             onPressed: () {
               PartyGameApp.toggleThemeMode(context);
             },
@@ -542,7 +545,7 @@ class _PartyHallViewState extends State<PartyHallView> {
           ),
           IconButton(
             icon: const Icon(Icons.search, size: 22),
-            tooltip: '加入房间',
+            tooltip: LocaleController.instance.t('joinRoom'),
             onPressed: () {
               showDialog(
                 context: context,
@@ -552,7 +555,7 @@ class _PartyHallViewState extends State<PartyHallView> {
           ),
           IconButton(
             icon: const Icon(Icons.add_box_outlined, size: 22),
-            tooltip: '创建房间',
+            tooltip: LocaleController.instance.t('createRoom'),
             onPressed: () {
               showDialog(
                 context: context,

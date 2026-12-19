@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/commercial_ui_kit.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 
 class RegisterView extends StatefulWidget {
@@ -32,9 +33,10 @@ class _RegisterViewState extends State<RegisterView> {
   }
 
   void _submitRegister() async {
+    final l10n = LocaleController.instance;
     if (!_agreeTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先勾选并同意《用户服务与隐私协议》')),
+        SnackBar(content: Text(l10n.t('legalMustAgreePrompt'))),
       );
       return;
     }
@@ -90,6 +92,7 @@ class _RegisterViewState extends State<RegisterView> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final l10n = LocaleController.instance;
 
     return Scaffold(
       appBar: AppBar(
@@ -186,21 +189,22 @@ class _RegisterViewState extends State<RegisterView> {
                   Expanded(
                     child: Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 4,
                       children: [
-                        Text('我已阅读并同意 ', style: TextStyle(fontSize: 12, color: AppColors.adaptiveTextSecondary(context))),
+                        Text(l10n.t('legalAgreePrefixRegister'), style: TextStyle(fontSize: 12, color: AppColors.adaptiveTextSecondary(context))),
                         InkWell(
                           onTap: () => LegalAgreementDialog.show(context),
-                          child: const Text(
-                            '《用户服务协议》',
-                            style: TextStyle(fontSize: 12, color: AppColors.primaryLight, fontWeight: FontWeight.bold),
+                          child: Text(
+                            l10n.t('legalTermsOfService'),
+                            style: const TextStyle(fontSize: 12, color: AppColors.primaryLight, fontWeight: FontWeight.bold),
                           ),
                         ),
-                        Text(' 与 ', style: TextStyle(fontSize: 12, color: AppColors.adaptiveTextSecondary(context))),
+                        Text(l10n.t('legalAnd'), style: TextStyle(fontSize: 12, color: AppColors.adaptiveTextSecondary(context))),
                         InkWell(
                           onTap: () => LegalAgreementDialog.show(context, isPrivacy: true),
-                          child: const Text(
-                            '《隐私保护声明》',
-                            style: TextStyle(fontSize: 12, color: AppColors.primaryLight, fontWeight: FontWeight.bold),
+                          child: Text(
+                            l10n.t('legalPrivacyPolicy'),
+                            style: const TextStyle(fontSize: 12, color: AppColors.primaryLight, fontWeight: FontWeight.bold),
                           ),
                         ),
                       ],
