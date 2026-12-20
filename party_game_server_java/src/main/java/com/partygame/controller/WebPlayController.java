@@ -7016,7 +7016,7 @@ public class WebPlayController {
                "                    appKey: 'party',\n" +
                "                    platform: 'web',\n" +
                "                    deviceId: getDeviceId(),\n" +
-               "                    appVersion: '1.0.59',\n" +
+               "                    appVersion: '1.0.60',\n" +
                "                    os: detectOs(),\n" +
                "                    channel: 'web',\n" +
                "                    locale: ((navigator && navigator.language) || '').slice(0, 24),\n" +

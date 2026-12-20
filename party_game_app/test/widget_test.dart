@@ -78,8 +78,8 @@ void main() {
   });
 
   test('Version constants and HTTPS/WSS endpoints align with fwpt.cn without cleartext IP', () {
-    expect(AppVersionInfo.versionName, '1.0.59');
-    expect(AppVersionInfo.buildNumber, 10051527);
+    expect(AppVersionInfo.versionName, '1.0.60');
+    expect(AppVersionInfo.buildNumber, 10051528);
     expect(AppVersionInfo.serverHost, 'https://fwpt.cn/party-game');
     expect(ApiService.serverEndpoints.first, 'https://fwpt.cn/party-game');
     expect(ApiService.serverEndpoints.any((u) => u.contains('39.97.158.22')), isFalse);

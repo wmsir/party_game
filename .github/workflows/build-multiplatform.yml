@@ -28,8 +28,8 @@ jobs:
         id: ver
         run: |
           RAW_VER=$(grep -E '^version:' party_game_app/pubspec.yaml | head -n1 | awk '{print $2}' | cut -d'+' -f1)
-          echo "version=${RAW_VER:-1.0.59}" >> "$GITHUB_OUTPUT"
-          echo "Resolved app version: ${RAW_VER:-1.0.59}"
+          echo "version=${RAW_VER:-1.0.60}" >> "$GITHUB_OUTPUT"
+          echo "Resolved app version: ${RAW_VER:-1.0.60}"
 
   # ============================================================================
   # 1. Android Client (.apk & .aab)

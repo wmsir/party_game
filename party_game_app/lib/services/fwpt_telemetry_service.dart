@@ -11,7 +11,7 @@ class FwptTelemetryService {
   static const String _endpoint = 'https://fwpt.cn/api/v1/inquiry/device-ping';
   static const String _deviceIdKey = 'fwpt_device_id';
   static const String _optOutKey = 'fwpt_telemetry_optout';
-  static const String _appVersion = '1.0.59';
+  static const String _appVersion = '1.0.60';
 
   static Timer? _timer;
   static bool _started = false;
