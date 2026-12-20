@@ -22,11 +22,6 @@ class AuthService {
     if (userJson != null && userJson.isNotEmpty) {
       try {
         _currentUser = UserModel.fromJson(jsonDecode(userJson));
-        if (_currentUser != null) {
-          ApiService().syncUserToServer(_currentUser!);
-          SocketService().initUser(userId: _currentUser!.id, nickname: _currentUser!.nickname);
-          FriendService().refreshFriends(_currentUser!.id);
-        }
       } catch (_) {}
     }
     return _currentUser;

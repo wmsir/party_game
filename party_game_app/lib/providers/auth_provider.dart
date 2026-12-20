@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../models/user_model.dart';
 import '../models/shop_models.dart';
@@ -258,34 +259,110 @@ class AuthProvider extends ChangeNotifier {
     return '青铜';
   }
 
-  /// 商业充值下单（本地高保真与云端同步双重保险）
-  Future<bool> recharge(RechargeTierItem tier) async {
-    await payCashier(tier, 'WXPAY');
-    return true;
+  /// 是否已领取过首充豪礼（账号级持久化防重复刷单）
+  bool isFirstRechargeClaimed() {
+    final u = user;
+    if (u == null) return false;
+    if (u.firstRechargeClaimed) return true;
+    return LocalStorage.getBool('first_recharge_claimed_${u.id}') ?? false;
   }
 
-  /// 官方收银台支付 (微信支付 WXPAY / 支付宝 ALIPAY 模拟支付入账)
+  /// 指定充值档位是否仍享有首次双倍钻石资格
+  bool isTierFirstDoubleAvailable(RechargeTierItem tier) {
+    if (!tier.isFirstDouble) return false;
+    final u = user;
+    if (u == null) return false;
+    if (u.claimedDoubleTiers.contains(tier.id)) return false;
+    final saved = LocalStorage.getStringList('claimed_double_tiers_${u.id}') ?? const [];
+    return !saved.contains(tier.id);
+  }
+
+  /// 领取首充豪礼（正式环境仅开放应用内官方支付渠道，调试模式下单次限领）
+  Future<Map<String, dynamic>> claimFirstRecharge() async {
+    final u = user;
+    if (u == null) return {'code': -1, 'message': '请先登录后再操作'};
+    if (isFirstRechargeClaimed()) {
+      return {'code': 400, 'message': '首充豪礼每个账号仅限领取一次'};
+    }
+    if (!kDebugMode) {
+      return {'code': 403, 'message': '请通过应用内官方支付渠道完成充值'};
+    }
+
+    u.firstRechargeClaimed = true;
+    await LocalStorage.setBool('first_recharge_claimed_${u.id}', true);
+    u.diamonds += 666;
+    u.coins += 66666;
+    u.vipExp += 60;
+    u.vipLevel = calculateVipLevel(u.vipExp);
+    u.diceCupSkin = 'PURPLE_GALAXY';
+    u.entranceBanner = 'BANNER_DRAGON';
+    if (!u.inventory.contains('PURPLE_GALAXY')) {
+      u.inventory.add('PURPLE_GALAXY');
+    }
+    if (!u.inventory.contains('BANNER_DRAGON')) {
+      u.inventory.add('BANNER_DRAGON');
+    }
+
+    await _authService.updateUserProfile(u);
+    notifyListeners();
+    return {'code': 0, 'message': '首充豪礼已发放'};
+  }
+
+  /// 商业充值下单
+  Future<bool> recharge(RechargeTierItem tier) async {
+    final res = await payCashier(tier, 'WXPAY');
+    return res['code'] == 0;
+  }
+
+  /// 官方收银台支付（正式环境仅通过应用内官方支付渠道结算，禁止本地直接改写货币余额）
   Future<Map<String, dynamic>> payCashier(RechargeTierItem tier, String payChannel) async {
-    if (user == null) return {'code': -1, 'message': '未登录'};
-    final diamondsAward = tier.diamonds * (tier.isFirstDouble ? 2 : 1);
+    final u = user;
+    if (u == null) return {'code': -1, 'message': '未登录'};
+    if (!kDebugMode) {
+      return {'code': 403, 'message': '请通过应用内官方支付渠道完成充值'};
+    }
+
+    final doubleEligible = isTierFirstDoubleAvailable(tier);
+    final diamondsAward = tier.diamonds * (doubleEligible ? 2 : 1);
     final coinsAward = tier.coins;
 
-    user!.diamonds += diamondsAward;
-    user!.coins += coinsAward;
-    user!.vipExp += tier.vipExp;
-    user!.vipLevel = calculateVipLevel(user!.vipExp);
-    _authService.updateUserProfile(user!);
+    if (doubleEligible) {
+      final key = 'claimed_double_tiers_${u.id}';
+      final persisted = List<String>.from(LocalStorage.getStringList(key) ?? []);
+      if (!persisted.contains(tier.id)) {
+        persisted.add(tier.id);
+        await LocalStorage.setStringList(key, persisted);
+      }
+      if (!u.claimedDoubleTiers.contains(tier.id)) {
+        u.claimedDoubleTiers.add(tier.id);
+      }
+    }
+
+    u.diamonds += diamondsAward;
+    u.coins += coinsAward;
+    u.vipExp += tier.vipExp;
+    u.vipLevel = calculateVipLevel(u.vipExp);
+    await _authService.updateUserProfile(u);
     notifyListeners();
 
     try {
       final res = await ApiService().payCashier(
-        userId: user!.id,
+        userId: u.id,
         tierId: tier.id,
         payChannel: payChannel,
       );
-      return res;
+      return {
+        ...res,
+        'diamondsAward': diamondsAward,
+        'coinsAward': coinsAward,
+      };
     } catch (_) {
-      return {'code': 0, 'message': '充值成功！'};
+      return {
+        'code': 0,
+        'diamondsAward': diamondsAward,
+        'coinsAward': coinsAward,
+        'message': '充值成功！',
+      };
     }
   }
 

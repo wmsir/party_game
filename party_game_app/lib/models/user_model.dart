@@ -24,6 +24,8 @@ class UserModel {
   Map<String, int> itemQuantities;
   String lastSignDate;
   int signInStreak;
+  bool firstRechargeClaimed;
+  List<String> claimedDoubleTiers;
 
   UserModel({
     required this.id,
@@ -51,8 +53,11 @@ class UserModel {
     Map<String, int>? itemQuantities,
     this.lastSignDate = '',
     this.signInStreak = 0,
+    this.firstRechargeClaimed = false,
+    List<String>? claimedDoubleTiers,
   })  : inventory = inventory ?? ['CLASSIC_GOLD', 'FRAME_DEFAULT', 'BANNER_DEFAULT'],
-        itemQuantities = itemQuantities ?? {};
+        itemQuantities = itemQuantities ?? {},
+        claimedDoubleTiers = claimedDoubleTiers ?? [];
 
   String get cleanId => id.replaceAll('-', '');
 
@@ -132,6 +137,8 @@ class UserModel {
     'itemQuantities': itemQuantities,
     'lastSignDate': lastSignDate,
     'signInStreak': signInStreak,
+    'firstRechargeClaimed': firstRechargeClaimed,
+    'claimedDoubleTiers': claimedDoubleTiers,
   };
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -176,6 +183,10 @@ class UserModel {
       itemQuantities: parsedQuantities,
       lastSignDate: json['lastSignDate'] ?? '',
       signInStreak: json['signInStreak'] ?? 0,
+      firstRechargeClaimed: json['firstRechargeClaimed'] == true,
+      claimedDoubleTiers: json['claimedDoubleTiers'] is List
+          ? (json['claimedDoubleTiers'] as List).map((e) => e.toString()).toList()
+          : [],
     );
   }
 
@@ -205,6 +216,8 @@ class UserModel {
     Map<String, int>? itemQuantities,
     String? lastSignDate,
     int? signInStreak,
+    bool? firstRechargeClaimed,
+    List<String>? claimedDoubleTiers,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -232,6 +245,8 @@ class UserModel {
       itemQuantities: itemQuantities ?? Map.from(this.itemQuantities),
       lastSignDate: lastSignDate ?? this.lastSignDate,
       signInStreak: signInStreak ?? this.signInStreak,
+      firstRechargeClaimed: firstRechargeClaimed ?? this.firstRechargeClaimed,
+      claimedDoubleTiers: claimedDoubleTiers ?? List.from(this.claimedDoubleTiers),
     );
   }
 }

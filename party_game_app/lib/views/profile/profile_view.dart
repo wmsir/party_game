@@ -413,7 +413,14 @@ class _ProfileViewState extends State<ProfileView> {
           ],
         ),
       ),
-    );
+    ).whenComplete(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        userCtrl.dispose();
+        nickCtrl.dispose();
+        phoneCtrl.dispose();
+        pwdCtrl.dispose();
+      });
+    });
   }
 
   void _showEditProfileDialog(BuildContext context) {

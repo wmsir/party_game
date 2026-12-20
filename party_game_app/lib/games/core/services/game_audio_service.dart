@@ -12,6 +12,11 @@ class GameAudioService {
 
   bool get isBgmEnabled => _sound.isSoundEnabled;
   bool get isSfxEnabled => _sound.isSoundEnabled;
+  bool get isMuted => !_sound.isSoundEnabled;
+
+  void setMuted(bool muted) {
+    _sound.toggleSound(!muted);
+  }
 
   Future<void> initialize() async {}
 

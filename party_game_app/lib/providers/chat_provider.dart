@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/chat_message_model.dart';
 import '../models/global_blessing_model.dart';
+import '../services/auth_service.dart';
 import '../services/chat_service.dart';
+import '../services/socket_service.dart';
 import '../core/storage/local_storage.dart';
 
 class ChatProvider extends ChangeNotifier {
@@ -24,6 +26,8 @@ class ChatProvider extends ChangeNotifier {
   GlobalBlessingModel? get currentBlessing => _currentBlessing;
   final List<GlobalBlessingModel> _blessingQueue = [];
   Timer? _recentBroadcastTimer;
+  bool _isBackgrounded = false;
+  bool _hasSyncedInitialBroadcasts = false;
 
   ChatProvider() {
     _msgSub = _chatService.messageStream.listen((msg) {
@@ -37,17 +41,42 @@ class ChatProvider extends ChangeNotifier {
       _enqueueBlessing(blessing);
     });
 
-    // 启动即刻注册历史广播防堆积，仅播报最新广播
-    _chatService.syncRecentBroadcasts(isInitial: true);
+    // 仅在已登录且前台可见且 WebSocket 未连接时执行降级 HTTP 轮询
+    if (AuthService().currentUser != null) {
+      _hasSyncedInitialBroadcasts = true;
+      _chatService.syncRecentBroadcasts(isInitial: true);
+    }
+    _startBroadcastPoller();
+  }
 
-    // 4 秒一次轮询同步全服大喇叭，提供双通道绝对送达保障（防止 WebSocket 短暂重连或网络波动漏听）
-    _recentBroadcastTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      _chatService.syncRecentBroadcasts();
+  void _startBroadcastPoller() {
+    _recentBroadcastTimer?.cancel();
+    if (_isBackgrounded) return;
+    _recentBroadcastTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (_isBackgrounded) return;
+      if (AuthService().currentUser == null) return;
+      // WebSocket 长连接正常时直接走实时推送，跳过冗余 HTTP 轮询
+      if (SocketService().isConnected) return;
+      _chatService.syncRecentBroadcasts(isInitial: !_hasSyncedInitialBroadcasts);
+      _hasSyncedInitialBroadcasts = true;
     });
   }
 
+  void setAppBackgrounded(bool paused) {
+    _isBackgrounded = paused;
+    if (paused) {
+      _recentBroadcastTimer?.cancel();
+      _recentBroadcastTimer = null;
+    } else {
+      _startBroadcastPoller();
+    }
+  }
+
   void syncRecentBroadcasts() {
-    _chatService.syncRecentBroadcasts();
+    if (AuthService().currentUser == null) return;
+    final isInitial = !_hasSyncedInitialBroadcasts;
+    _hasSyncedInitialBroadcasts = true;
+    _chatService.syncRecentBroadcasts(isInitial: isInitial);
   }
 
   @override

@@ -14,7 +14,6 @@ class FriendService {
   FriendService._internal() {
     _initLocalData();
     _initSocketListener();
-    _startAutoSync();
   }
 
   final ApiService _api = ApiService();
@@ -22,6 +21,7 @@ class FriendService {
   List<FriendRequestModel> _pendingRequests = [];
   final Map<String, List<DirectMessage>> _directMessages = {};
   Timer? _autoSyncTimer;
+  bool _isBackgrounded = false;
 
   final _dmReceivedController = StreamController<DirectMessage>.broadcast();
   Stream<DirectMessage> get onDirectMessage => _dmReceivedController.stream;
@@ -36,13 +36,26 @@ class FriendService {
     _pendingRequests = [];
   }
 
+  void setAppBackgrounded(bool paused) {
+    _isBackgrounded = paused;
+    if (paused) {
+      _autoSyncTimer?.cancel();
+      _autoSyncTimer = null;
+    } else if (AuthService().currentUser != null) {
+      _startAutoSync();
+    }
+  }
+
   void _startAutoSync() {
     _autoSyncTimer?.cancel();
-    _autoSyncTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+    if (_isBackgrounded) return;
+    _autoSyncTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (_isBackgrounded) return;
       final myUserId = AuthService().currentUser?.id;
-      if (myUserId != null && myUserId.trim().isNotEmpty) {
-        syncOfflineMessages(myUserId.trim());
-      }
+      if (myUserId == null || myUserId.trim().isEmpty) return;
+      // WebSocket 长连接畅通时私信由服务端实时下发，仅在断连时降级 HTTP 拉取
+      if (SocketService().isConnected) return;
+      syncOfflineMessages(myUserId.trim());
     });
   }
 
@@ -329,6 +342,8 @@ class FriendService {
 
   /// 清空本地所有缓存（切换用户或退出登录时）
   void clear() {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
     _friends = [];
     _pendingRequests = [];
     _directMessages.clear();

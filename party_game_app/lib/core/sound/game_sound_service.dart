@@ -28,45 +28,90 @@ class GameSoundService {
 
   // 内存缓存已合成的音频字节流
   final Map<String, Uint8List> _wavCache = {};
-  bool _isInitialized = false;
+  bool _playersConfigured = false;
 
   void init() {
     _isSoundEnabled = LocalStorage.getBool('app_sound_enabled') ?? true;
     _isVibrationEnabled = LocalStorage.getBool('app_vibration_enabled') ?? true;
-    _preloadAudio();
+    // 延迟按需合成音频缓冲区，严禁在冷启动主线程同步生成全部 WAV
   }
 
-  void _preloadAudio() {
-    if (_isInitialized) return;
-    _isInitialized = true;
-
+  void _ensurePlayersConfigured() {
+    if (_playersConfigured) return;
+    _playersConfigured = true;
     try {
       bgmPlayer.setReleaseMode(ReleaseMode.loop);
       bgmPlayer.setVolume(0.45);
       sfxPlayer.setVolume(0.85);
-
-      // 预生成所有音效
-      _wavCache['dice_shake'] = _synthesizeDiceShake();
-      _wavCache['card_play'] = _synthesizeCardPlay();
-      _wavCache['dice_open'] = _synthesizeDiceOpen();
-      _wavCache['bull_penalty'] = _synthesizeBullPenalty();
-      _wavCache['wheel_tick'] = _synthesizeWheelTick();
-      _wavCache['undercover_vote'] = _synthesizeUndercoverVote();
-      _wavCache['victory'] = _synthesizeVictory();
-      _wavCache['defeat'] = _synthesizeDefeat();
-      _wavCache['bomb_hit'] = _synthesizeBombHit();
-      _wavCache['beer_cheers'] = _synthesizeBeerCheers();
-      _wavCache['flower_magic'] = _synthesizeFlowerMagic();
-      _wavCache['slipper_slap'] = _synthesizeSlipperSlap();
-
-      // 预生成 4 款游戏专属不同的背景音乐 (可无缝循环)
-      _wavCache['bgm_liars_dice'] = _synthesizeBgmLiarsDice();
-      _wavCache['bgm_take6'] = _synthesizeBgmTake6();
-      _wavCache['bgm_party_wheel'] = _synthesizeBgmPartyWheel();
-      _wavCache['bgm_undercover'] = _synthesizeBgmUndercover();
-    } catch (e) {
+    } catch (_) {
       // 容错处理
     }
+  }
+
+  Uint8List? _getOrSynthesizeWav(String key) {
+    final cached = _wavCache[key];
+    if (cached != null) return cached;
+
+    Uint8List? generated;
+    try {
+      switch (key) {
+        case 'dice_shake':
+          generated = _synthesizeDiceShake();
+          break;
+        case 'card_play':
+          generated = _synthesizeCardPlay();
+          break;
+        case 'dice_open':
+          generated = _synthesizeDiceOpen();
+          break;
+        case 'bull_penalty':
+          generated = _synthesizeBullPenalty();
+          break;
+        case 'wheel_tick':
+          generated = _synthesizeWheelTick();
+          break;
+        case 'undercover_vote':
+          generated = _synthesizeUndercoverVote();
+          break;
+        case 'victory':
+          generated = _synthesizeVictory();
+          break;
+        case 'defeat':
+          generated = _synthesizeDefeat();
+          break;
+        case 'bomb_hit':
+          generated = _synthesizeBombHit();
+          break;
+        case 'beer_cheers':
+          generated = _synthesizeBeerCheers();
+          break;
+        case 'flower_magic':
+          generated = _synthesizeFlowerMagic();
+          break;
+        case 'slipper_slap':
+          generated = _synthesizeSlipperSlap();
+          break;
+        case 'bgm_liars_dice':
+          generated = _synthesizeBgmLiarsDice();
+          break;
+        case 'bgm_take6':
+          generated = _synthesizeBgmTake6();
+          break;
+        case 'bgm_party_wheel':
+          generated = _synthesizeBgmPartyWheel();
+          break;
+        case 'bgm_undercover':
+          generated = _synthesizeBgmUndercover();
+          break;
+      }
+    } catch (_) {
+      return null;
+    }
+
+    if (generated != null) {
+      _wavCache[key] = generated;
+    }
+    return generated;
   }
 
   void toggleSound(bool enabled) {
@@ -105,10 +150,10 @@ class GameSoundService {
   Future<void> playGameBgm(String gameType) async {
     _currentGameBgm = gameType;
     if (!_isSoundEnabled) return;
-    _preloadAudio();
+    _ensurePlayersConfigured();
 
     final bgmKey = 'bgm_$gameType';
-    final bytes = _wavCache[bgmKey];
+    final bytes = _getOrSynthesizeWav(bgmKey);
     if (bytes != null) {
       try {
         await bgmPlayer.stop();
@@ -130,10 +175,10 @@ class GameSoundService {
       fallbackHaptic?.call();
       return;
     }
-    _preloadAudio();
+    _ensurePlayersConfigured();
 
     fallbackHaptic?.call();
-    final bytes = _wavCache[key];
+    final bytes = _getOrSynthesizeWav(key);
     if (bytes != null) {
       try {
         await sfxPlayer.stop();
@@ -327,12 +372,13 @@ class GameSoundService {
   static Uint8List _synthesizeCardPlay() {
     final numSamples = (_sampleRate * 0.15).toInt();
     final samples = <int>[];
+    final rng = Random(31);
     for (int i = 0; i < numSamples; i++) {
       final t = i / _sampleRate;
       final progress = i / numSamples;
       final env = exp(-16.0 * progress);
       final freq = 900.0 + 1100.0 * (1.0 - progress);
-      final noise = (Random().nextDouble() * 2 - 1) * 0.2;
+      final noise = (rng.nextDouble() * 2 - 1) * 0.2;
       final wave = sin(2 * pi * freq * t) * 0.8 + noise;
       samples.add((wave * env * 24000).toInt());
     }
@@ -343,12 +389,13 @@ class GameSoundService {
   static Uint8List _synthesizeDiceOpen() {
     final numSamples = (_sampleRate * 0.55).toInt();
     final samples = <int>[];
+    final rng = Random(53);
     for (int i = 0; i < numSamples; i++) {
       final t = i / _sampleRate;
       final progress = i / numSamples;
       final env = exp(-7.0 * progress);
       final strike = sin(2 * pi * 220.0 * (1.0 - progress * 0.4) * t);
-      final noise = (Random().nextDouble() * 2 - 1) * exp(-12.0 * progress);
+      final noise = (rng.nextDouble() * 2 - 1) * exp(-12.0 * progress);
       final wave = strike * 0.6 + noise * 0.4;
       samples.add((wave * env * 29000).toInt());
     }

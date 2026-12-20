@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
@@ -15,22 +16,25 @@ class RechargeDialog extends StatefulWidget {
 class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
+  // 严格单调递增性价比档位（高档位单位元钻石与金币始终严格高于低档位）：
+  // 钻/元: 10.0 < 11.0 < 12.0 < 13.0 < 14.0 < 15.0
+  // 币/元: 100  < 150  < 200  < 250  < 300  < 350
   static const List<RechargeTierItem> tiers = [
     RechargeTierItem(
       id: 'tier_6',
       priceRmb: 6,
-      diamonds: 666,
-      coins: 66666,
+      diamonds: 60,
+      coins: 600,
       vipExp: 60,
-      isFirstDouble: false,
-      title: '6元首充特惠豪华包',
-      badge: '直升VIP1',
+      isFirstDouble: true,
+      title: '6元新手入门包',
+      badge: '入门精选',
     ),
     RechargeTierItem(
       id: 'tier_30',
       priceRmb: 30,
-      diamonds: 300,
-      coins: 5000,
+      diamonds: 330,
+      coins: 4500,
       vipExp: 300,
       isFirstDouble: true,
       title: '30元微醺畅玩包',
@@ -39,8 +43,8 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
     RechargeTierItem(
       id: 'tier_68',
       priceRmb: 68,
-      diamonds: 680,
-      coins: 12000,
+      diamonds: 816,
+      coins: 13600,
       vipExp: 680,
       isFirstDouble: true,
       title: '68元骰王进阶包',
@@ -49,8 +53,8 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
     RechargeTierItem(
       id: 'tier_128',
       priceRmb: 128,
-      diamonds: 1280,
-      coins: 25000,
+      diamonds: 1664,
+      coins: 32000,
       vipExp: 1280,
       isFirstDouble: true,
       title: '128元雀圣霸主包',
@@ -59,8 +63,8 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
     RechargeTierItem(
       id: 'tier_328',
       priceRmb: 328,
-      diamonds: 3280,
-      coins: 70000,
+      diamonds: 4592,
+      coins: 98400,
       vipExp: 3280,
       isFirstDouble: true,
       title: '328元至尊神豪包',
@@ -69,8 +73,8 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
     RechargeTierItem(
       id: 'tier_648',
       priceRmb: 648,
-      diamonds: 6480,
-      coins: 150000,
+      diamonds: 9720,
+      coins: 226800,
       vipExp: 6480,
       isFirstDouble: true,
       title: '648元君临天下包',
@@ -105,65 +109,82 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
         return StatefulBuilder(
           builder: (ctx, setCashierState) {
             final auth = parentContext.read<AuthProvider>();
-            final diamondsAward = tier.isFirstDouble ? tier.diamonds * 2 : tier.diamonds;
+            final doubleEligible = auth.isTierFirstDoubleAvailable(tier);
+            final diamondsAward = doubleEligible ? tier.diamonds * 2 : tier.diamonds;
 
-            Future<void> doSimulatedPay() async {
+            Future<void> doPay() async {
               Navigator.pop(cashierCtx); // 关闭收银台
 
+              if (!kDebugMode) {
+                if (parentContext.mounted) {
+                  ScaffoldMessenger.of(parentContext).showSnackBar(
+                    const SnackBar(content: Text('请通过应用内官方支付渠道完成充值')),
+                  );
+                }
+                return;
+              }
+
               final oldVip = auth.user?.vipLevel ?? 0;
-              await auth.payCashier(tier, selectedChannel);
+              final res = await auth.payCashier(tier, selectedChannel);
               final newVip = auth.user?.vipLevel ?? 0;
 
-              if (parentContext.mounted) {
-                final channelName = selectedChannel == 'WXPAY' ? '微信支付' : '支付宝';
-                showDialog(
-                  context: parentContext,
-                  builder: (receiptCtx) => AlertDialog(
-                    backgroundColor: AppColors.adaptiveCard(receiptCtx),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFF10B981))),
-                    title: Row(
-                      children: [
-                        const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
-                        const SizedBox(width: 8),
-                        Flexible(child: Text('支付成功 · 资产已入账', style: TextStyle(color: AppColors.adaptiveTextPrimary(receiptCtx), fontSize: 16, fontWeight: FontWeight.bold))),
-                      ],
-                    ),
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('已通过 $channelName 完成模拟支付 ¥${tier.priceRmb}.00', style: TextStyle(color: AppColors.adaptiveTextSecondary(receiptCtx), fontSize: 13)),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(color: AppColors.adaptiveBg(receiptCtx), borderRadius: BorderRadius.circular(10)),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('💎 到账钻石: +$diamondsAward 颗', style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.bold, fontSize: 13)),
-                              const SizedBox(height: 4),
-                              Text('🪙 赠送金币: +${tier.coins} 聚会金币', style: TextStyle(color: AppColors.adaptiveAccent(receiptCtx), fontWeight: FontWeight.bold, fontSize: 13)),
-                              const SizedBox(height: 4),
-                              Text('⭐ VIP成长值: +${tier.vipExp} Exp', style: TextStyle(color: AppColors.adaptiveAccent(receiptCtx), fontSize: 13)),
-                              if (newVip > oldVip) ...[
-                                const SizedBox(height: 6),
-                                Text('👑 恭喜！尊贵 VIP 等级升级为 Lv.$newVip！', style: TextStyle(color: AppColors.adaptivePrimary(receiptCtx), fontWeight: FontWeight.bold, fontSize: 13)),
-                              ],
+              if (!parentContext.mounted) return;
+              if (res['code'] != 0) {
+                ScaffoldMessenger.of(parentContext).showSnackBar(
+                  SnackBar(content: Text(res['message']?.toString() ?? '支付未完成，请稍后重试')),
+                );
+                return;
+              }
+
+              final channelName = selectedChannel == 'WXPAY' ? '微信支付' : '支付宝';
+              final actualDiamonds = (res['diamondsAward'] as num?)?.toInt() ?? diamondsAward;
+              showDialog(
+                context: parentContext,
+                builder: (receiptCtx) => AlertDialog(
+                  backgroundColor: AppColors.adaptiveCard(receiptCtx),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFF10B981))),
+                  title: Row(
+                    children: [
+                      const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text('支付成功 · 资产已入账', style: TextStyle(color: AppColors.adaptiveTextPrimary(receiptCtx), fontSize: 16, fontWeight: FontWeight.bold))),
+                    ],
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('已通过 $channelName 完成支付 ¥${tier.priceRmb}.00', style: TextStyle(color: AppColors.adaptiveTextSecondary(receiptCtx), fontSize: 13)),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: AppColors.adaptiveBg(receiptCtx), borderRadius: BorderRadius.circular(10)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('💎 到账钻石: +$actualDiamonds 颗', style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.bold, fontSize: 13)),
+                            const SizedBox(height: 4),
+                            Text('🪙 赠送金币: +${tier.coins} 聚会金币', style: TextStyle(color: AppColors.adaptiveAccent(receiptCtx), fontWeight: FontWeight.bold, fontSize: 13)),
+                            const SizedBox(height: 4),
+                            Text('⭐ VIP成长值: +${tier.vipExp} Exp', style: TextStyle(color: AppColors.adaptiveAccent(receiptCtx), fontSize: 13)),
+                            if (newVip > oldVip) ...[
+                              const SizedBox(height: 6),
+                              Text('👑 恭喜！尊贵 VIP 等级升级为 Lv.$newVip！', style: TextStyle(color: AppColors.adaptivePrimary(receiptCtx), fontWeight: FontWeight.bold, fontSize: 13)),
                             ],
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                    actions: [
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
-                        onPressed: () => Navigator.pop(receiptCtx),
-                        child: const Text('我知道了', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                       ),
                     ],
                   ),
-                );
-              }
+                  actions: [
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+                      onPressed: () => Navigator.pop(receiptCtx),
+                      child: const Text('我知道了', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              );
             }
 
             return Dialog(
@@ -198,7 +219,7 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    '聚会收银台 · 演示体验',
+                                    '聚会收银台',
                                     style: TextStyle(color: AppColors.adaptiveTextPrimary(ctx), fontSize: 16, fontWeight: FontWeight.bold),
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -230,12 +251,12 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.amber.withValues(alpha: 0.35))),
                         child: Text(
-                          '⚠️ 【演示体验提示】：测试联调通道无需真实扣费，点击即可模拟入账体验。虚拟道具不可反向兑换法定货币或转让；未成年人严禁充值。',
+                          '温馨提示：请通过应用内官方支付渠道完成充值。虚拟道具仅限应用内娱乐使用，不可反向兑换法定货币或转让；未成年人严禁充值。',
                           style: TextStyle(color: AppColors.adaptiveAccent(ctx), fontSize: 10.5, height: 1.4),
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Text('选择支付方式 (支持模拟入账测试):', style: TextStyle(color: AppColors.adaptiveTextMuted(ctx), fontSize: 12, fontWeight: FontWeight.bold)),
+                      Text('选择支付方式:', style: TextStyle(color: AppColors.adaptiveTextMuted(ctx), fontSize: 12, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 10),
 
                       // 微信支付选项
@@ -336,9 +357,9 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
-                          onPressed: doSimulatedPay,
+                          onPressed: doPay,
                           child: Text(
-                            '立即支付 ¥${tier.priceRmb}.00 (模拟到账)',
+                            '立即支付 ¥${tier.priceRmb}.00',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                           ),
                         ),
@@ -513,7 +534,8 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
                       itemBuilder: (ctx, idx) {
                         final t = tiers[idx];
-                        final diamondsShow = t.isFirstDouble ? t.diamonds * 2 : t.diamonds;
+                        final isDouble = auth.isTierFirstDoubleAvailable(t);
+                        final diamondsShow = isDouble ? t.diamonds * 2 : t.diamonds;
 
                         return Container(
                           padding: const EdgeInsets.all(12),
@@ -570,7 +592,9 @@ class _RechargeDialogState extends State<RechargeDialog> with SingleTickerProvid
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
-                                      '获得 $diamondsShow 钻石 + ${t.coins} 金币 (+${t.vipExp} VIP成长值)',
+                                      isDouble
+                                          ? '首充双倍 $diamondsShow 钻石 + ${t.coins} 金币 (+${t.vipExp} VIP成长值)'
+                                          : '获得 $diamondsShow 钻石 + ${t.coins} 金币 (+${t.vipExp} VIP成长值)',
                                       style: TextStyle(color: AppColors.adaptiveTextSecondary(ctx), fontSize: 11),
                                     ),
                                   ],

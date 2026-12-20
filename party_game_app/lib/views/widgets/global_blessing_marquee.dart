@@ -117,7 +117,7 @@ class _GlobalBlessingMarqueeState extends State<GlobalBlessingMarquee>
             child: Material(
               type: MaterialType.transparency,
               child: IgnorePointer(
-                ignoring: false,
+                ignoring: true,
                 child: SlideTransition(
                   position: _slideAnimation,
                 child: FadeTransition(

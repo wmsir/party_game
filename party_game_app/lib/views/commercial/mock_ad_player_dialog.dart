@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/sound/game_sound_service.dart';
+import '../../games/core/services/game_audio_service.dart';
+import '../../providers/auth_provider.dart';
 
-/// 商业化激励视频广告播放模拟组件 (仿真穿山甲/优量汇商业化广告SDK体验)
+/// 激励视频观看领奖组件（支持 VIP 8+ 免广告直领、真实静音联动与提前退出二次确认）
 class MockAdPlayerDialog extends StatefulWidget {
   final String rewardTitle;
   final VoidCallback onRewardEarned;
@@ -14,7 +17,30 @@ class MockAdPlayerDialog extends StatefulWidget {
     required this.onRewardEarned,
   });
 
-  static Future<bool> show(BuildContext context, {required String rewardTitle, required VoidCallback onRewardEarned}) async {
+  static Future<bool> show(
+    BuildContext context, {
+    required String rewardTitle,
+    required VoidCallback onRewardEarned,
+  }) async {
+    int vipLevel = 0;
+    try {
+      vipLevel = context.read<AuthProvider>().user?.vipLevel ?? 0;
+    } catch (_) {}
+
+    if (vipLevel >= 8) {
+      GameSoundService().playWin();
+      onRewardEarned();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('👑 VIP $vipLevel 免广告特权已生效，观看奖励已发放：$rewardTitle！'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+      return true;
+    }
+
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -35,11 +61,16 @@ class _MockAdPlayerDialogState extends State<MockAdPlayerDialog> {
   Timer? _timer;
   bool _canClaim = false;
   bool _isMuted = false;
+  bool _wasAudioMutedBeforeAd = false;
 
   @override
   void initState() {
     super.initState();
-    GameSoundService().playRoll();
+    _wasAudioMutedBeforeAd = GameAudioService().isMuted;
+    _isMuted = _wasAudioMutedBeforeAd;
+    if (!_isMuted) {
+      GameSoundService().playRoll();
+    }
     _startAdTimer();
   }
 
@@ -52,16 +83,63 @@ class _MockAdPlayerDialogState extends State<MockAdPlayerDialog> {
           _countdown = 0;
           _canClaim = true;
         });
-        GameSoundService().playWin();
+        if (!_isMuted) {
+          GameSoundService().playWin();
+        }
       } else {
         setState(() => _countdown--);
       }
     });
   }
 
+  void _toggleMute() {
+    final nextMuted = !_isMuted;
+    setState(() => _isMuted = nextMuted);
+    GameAudioService().setMuted(nextMuted);
+  }
+
+  Future<void> _handleCloseTap() async {
+    if (_canClaim) {
+      Navigator.pop(context, false);
+      return;
+    }
+    final confirmExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.adaptiveCard(ctx),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('确认提前退出？', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        content: Text(
+          '当前还剩 ${_countdown}s 即可领取「${widget.rewardTitle}」，提前关闭将无法获得本次奖励。',
+          style: TextStyle(fontSize: 13, color: AppColors.adaptiveTextSecondary(ctx)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('继续观看'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('放弃奖励并退出'),
+          ),
+        ],
+      ),
+    );
+    if (confirmExit == true && mounted) {
+      Navigator.pop(context, false);
+    }
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
+    if (_isMuted != _wasAudioMutedBeforeAd) {
+      GameAudioService().setMuted(_wasAudioMutedBeforeAd);
+    }
     super.dispose();
   }
 
@@ -70,7 +148,7 @@ class _MockAdPlayerDialogState extends State<MockAdPlayerDialog> {
     Navigator.pop(context, true);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('🎉 恭喜获得商业化激励奖励：${widget.rewardTitle}！'),
+        content: Text('🎉 观看奖励已发放：${widget.rewardTitle}！'),
         backgroundColor: const Color(0xFF10B981),
       ),
     );
@@ -125,18 +203,19 @@ class _MockAdPlayerDialogState extends State<MockAdPlayerDialog> {
                   ),
                   IconButton(
                     icon: Icon(_isMuted ? Icons.volume_off : Icons.volume_up, size: 18, color: Colors.white70),
-                    onPressed: () => setState(() => _isMuted = !_isMuted),
+                    tooltip: _isMuted ? '取消静音' : '静音',
+                    onPressed: _toggleMute,
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   ),
-                  const SizedBox(width: 12),
-                  if (_canClaim)
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 22, color: Colors.white),
-                      onPressed: () => Navigator.pop(context, false),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 20, color: Colors.white),
+                    tooltip: _canClaim ? '关闭' : '跳过退出',
+                    onPressed: _handleCloseTap,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  ),
                 ],
               ),
             ),

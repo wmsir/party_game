@@ -117,6 +117,18 @@ class _Take6GameScreenState extends State<Take6GameScreen> {
   bool _hasSettledGameOver = false;
   int _lastHandledLogCount = 0;
 
+  ChatProvider? _chatProvider;
+  RoomProvider? _roomProvider;
+  AuthProvider? _authProvider;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chatProvider = context.read<ChatProvider>();
+    _roomProvider = context.read<RoomProvider>();
+    _authProvider = context.read<AuthProvider>();
+  }
+
   bool get _isHost {
     try {
       final room = context.read<RoomProvider>().currentRoom;
@@ -910,21 +922,22 @@ class _Take6GameScreenState extends State<Take6GameScreen> {
     _stateSub?.cancel();
     _actionSub?.cancel();
     _socketSub?.cancel();
-    try {
-      final chatProv = context.read<ChatProvider>();
+    final chatProv = _chatProvider;
+    final roomProv = _roomProvider;
+    final user = _authProvider?.user;
+    if (chatProv != null) {
       chatProv.clearThrowEvent();
       chatProv.clearRoomMessages();
       chatProv.switchChannel('WORLD');
       chatProv.setCurrentRoomCode(null);
-      final roomProv = context.read<RoomProvider>();
-      if (!roomProv.hasMinimizedRoom) {
-        GameAudioService().stopBgm();
-        _engine.dispose();
-        widget.channel.dispose();
-        final user = context.read<AuthProvider>().user;
-        roomProv.leaveRoom(user?.id, widget.roomCode, true);
-      }
-    } catch (_) {}
+    }
+    final isMinimized = roomProv?.hasMinimizedRoom ?? false;
+    if (!isMinimized) {
+      GameAudioService().stopBgm();
+      _engine.dispose();
+      widget.channel.dispose();
+      roomProv?.leaveRoom(user?.id, widget.roomCode, true);
+    }
     super.dispose();
   }
 

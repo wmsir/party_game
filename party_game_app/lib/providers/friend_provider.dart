@@ -1,14 +1,23 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/friend_model.dart';
 import '../services/friend_service.dart';
 
 class FriendProvider extends ChangeNotifier {
   final FriendService _service = FriendService();
+  StreamSubscription<DirectMessage>? _dmSub;
 
   FriendProvider() {
-    _service.onDirectMessage.listen((_) {
+    _dmSub = _service.onDirectMessage.listen((_) {
       notifyListeners();
     });
+  }
+
+  @override
+  void dispose() {
+    _dmSub?.cancel();
+    _dmSub = null;
+    super.dispose();
   }
 
   List<FriendModel> get friends => _service.friends;

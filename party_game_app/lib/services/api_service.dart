@@ -18,10 +18,17 @@ class ApiService {
 
   static const String envBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
 
-  static const List<String> _defaultEndpoints = [
+  static const List<String> _prodEndpoints = [
+    'https://fwpt.cn/party-game',
+  ];
+
+  static const List<String> _debugEndpoints = [
     'https://fwpt.cn/party-game',
     'http://127.0.0.1:9001',
   ];
+
+  static List<String> get _defaultEndpoints =>
+      kDebugMode ? _debugEndpoints : _prodEndpoints;
 
   static List<String> get serverEndpoints {
     final normalized = envBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -61,36 +68,57 @@ class ApiService {
     }
   }
 
+  Exception _buildHttpError(http.Response res) {
+    String msg = '服务器响应异常 (HTTP ${res.statusCode})';
+    try {
+      final body = jsonDecode(utf8.decode(res.bodyBytes));
+      if (body is Map && body['message'] != null && body['message'].toString().trim().isNotEmpty) {
+        msg = body['message'].toString().trim();
+      }
+    } catch (_) {}
+    return Exception(msg);
+  }
+
   Future<http.Response> _getWithFallback(String path) async {
     for (final base in serverEndpoints) {
+      http.Response res;
       try {
         final url = Uri.parse('$base$path');
-        final res = await http
+        res = await http
             .get(url, headers: _buildHeaders())
             .timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          _activeBaseUrl = base;
-          return res;
-        }
-      } catch (_) {}
+      } catch (_) {
+        continue;
+      }
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        _activeBaseUrl = base;
+        return res;
+      }
+      // 收到服务端真实 4xx/5xx 响应后立即保留真实错误，严禁降级重试 127.0.0.1
+      throw _buildHttpError(res);
     }
     throw Exception('无法连接到游戏服务器');
   }
 
   Future<http.Response> _postWithFallback(String path, Map<String, dynamic> body) async {
     for (final base in serverEndpoints) {
+      http.Response res;
       try {
         final url = Uri.parse('$base$path');
-        final res = await http.post(
+        res = await http.post(
           url,
           headers: _buildHeaders(json: true),
           body: jsonEncode(body),
         ).timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200 || res.statusCode == 201) {
-          _activeBaseUrl = base;
-          return res;
-        }
-      } catch (_) {}
+      } catch (_) {
+        continue;
+      }
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        _activeBaseUrl = base;
+        return res;
+      }
+      // 收到服务端真实 4xx/5xx 响应后立即保留真实错误，严禁降级重试 127.0.0.1
+      throw _buildHttpError(res);
     }
     throw Exception('网络请求提交失败');
   }

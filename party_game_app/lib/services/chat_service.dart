@@ -14,8 +14,10 @@ class ChatService {
     _initSocketListener();
   }
 
+  static const int _maxMessagesPerChannel = 200;
+
   final List<ChatMessageModel> _worldMessages = [
-    ChatMessageModel.system('🎉 欢迎来到聚会桌游吧！已实时接入云端 9001 端口对决中枢。'),
+    ChatMessageModel.system('🎉 欢迎来到聚会桌游吧！已连接在线聚会大厅，祝你玩得开心！'),
   ];
   final List<ChatMessageModel> _cityMessages = [
     ChatMessageModel.system('📍 同城聚会交友频道，已实时同步附近桌游玩家。'),
@@ -413,7 +415,9 @@ class ChatService {
     }
 
     targetList.add(msg);
-    if (targetList.length > 100) targetList.removeAt(0);
+    while (targetList.length > _maxMessagesPerChannel) {
+      targetList.removeAt(0);
+    }
     _messageStreamCtrl.add(msg);
   }
 

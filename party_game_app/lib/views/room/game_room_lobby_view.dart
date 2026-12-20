@@ -47,7 +47,7 @@ class GameRoomLobbyView extends StatefulWidget {
   State<GameRoomLobbyView> createState() => _GameRoomLobbyViewState();
 }
 
-class _GameRoomLobbyViewState extends State<GameRoomLobbyView> {
+class _GameRoomLobbyViewState extends State<GameRoomLobbyView> with WidgetsBindingObserver {
   final _msgCtrl = TextEditingController();
   final _chatScrollCtrl = ScrollController();
   final Map<String, String> _playerSpeechBubbles = {};
@@ -57,13 +57,52 @@ class _GameRoomLobbyViewState extends State<GameRoomLobbyView> {
   StreamSubscription? _socketSub;
   Timer? _roomSyncTimer;
   bool _hasStarted = false;
+  bool _isBackgrounded = false;
   DateTime _lobbyEnterTime = DateTime.now();
   late bool _isSpectator;
   late bool _allowSpectator;
 
+  ChatProvider? _chatProvider;
+  RoomProvider? _roomProvider;
+  AuthProvider? _authProvider;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chatProvider = context.read<ChatProvider>();
+    _roomProvider = context.read<RoomProvider>();
+    _authProvider = context.read<AuthProvider>();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      _isBackgrounded = true;
+      _roomSyncTimer?.cancel();
+      _roomSyncTimer = null;
+    } else if (state == AppLifecycleState.resumed) {
+      _isBackgrounded = false;
+      if (mounted && !_hasStarted) {
+        _pollRoomDetail();
+        _startRoomSyncTimer();
+      }
+    }
+  }
+
+  void _startRoomSyncTimer() {
+    _roomSyncTimer?.cancel();
+    _roomSyncTimer = Timer.periodic(const Duration(milliseconds: 3000), (_) {
+      if (!mounted || _isBackgrounded || _hasStarted) return;
+      // WebSocket 长连接正常时依赖实时事件推送，仅在断连降级时轮询兜底
+      if (SocketService().isConnected) return;
+      _pollRoomDetail();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _lobbyEnterTime = DateTime.now();
     _isSpectator = widget.isSpectator || widget.room.isSpectator;
     _allowSpectator = widget.room.allowSpectator;
@@ -229,11 +268,8 @@ class _GameRoomLobbyViewState extends State<GameRoomLobbyView> {
       }
     });
 
-    // 3. 2秒一次定时轮询，提供绝对一致性兜底保障
-    _roomSyncTimer = Timer.periodic(const Duration(milliseconds: 2000), (_) {
-      if (!mounted) return;
-      _pollRoomDetail();
-    });
+    // 3. 定时兜底轮询（后台自动暂停，WebSocket 正常连接时自动跳过冗余 HTTP 请求）
+    _startRoomSyncTimer();
 
     // 4. 监听聊天与头顶气泡
     _chatSub = context.read<ChatProvider>().messageStream.listen((msg) {
@@ -538,38 +574,39 @@ class _GameRoomLobbyViewState extends State<GameRoomLobbyView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _summonCountdownTimer?.cancel();
     _roomSyncTimer?.cancel();
     _socketSub?.cancel();
     _chatSub?.cancel();
     _msgCtrl.dispose();
     _chatScrollCtrl.dispose();
-    try {
-      final chatProv = context.read<ChatProvider>();
+    final chatProv = _chatProvider;
+    final roomProv = _roomProvider;
+    final user = _authProvider?.user;
+    if (chatProv != null) {
       chatProv.clearThrowEvent();
       chatProv.clearRoomMessages();
       chatProv.switchChannel('WORLD');
       chatProv.setCurrentRoomCode(null);
+    }
 
-      final user = context.read<AuthProvider>().user;
-      final myId = user?.id ?? widget.room.hostPlayerId;
-      final roomProv = context.read<RoomProvider>();
-      final isStillInRoom = roomProv.hasMinimizedRoom || 
-          (roomProv.activeSession != null && roomProv.activeSession!.roomCode == widget.room.roomCode);
-      
-      // 若未挂起最小化房间且当前不在对局中，代表彻底退出该房间界面
-      if (!isStillInRoom) {
-        SocketService().send({
-          'type': 'LEAVE_ROOM',
-          'roomCode': widget.room.roomCode,
-          'userId': myId,
-        });
-        widget.room.players.removeWhere((p) => p.id == myId);
-        if (widget.room.humanCount == 0 || widget.room.hostPlayerId == myId) {
-          roomProv.leaveRoom(myId, widget.room.roomCode);
-        }
+    final myId = user?.id ?? widget.room.hostPlayerId;
+    final isStillInRoom = (roomProv?.hasMinimizedRoom ?? false) ||
+        (roomProv?.activeSession != null && roomProv!.activeSession!.roomCode == widget.room.roomCode);
+
+    // 若未挂起最小化房间且当前不在对局中，代表彻底退出该房间界面
+    if (!isStillInRoom) {
+      SocketService().send({
+        'type': 'LEAVE_ROOM',
+        'roomCode': widget.room.roomCode,
+        'userId': myId,
+      });
+      widget.room.players.removeWhere((p) => p.id == myId);
+      if (widget.room.humanCount == 0 || widget.room.hostPlayerId == myId) {
+        roomProv?.leaveRoom(myId, widget.room.roomCode);
       }
-    } catch (_) {}
+    }
     super.dispose();
   }
 

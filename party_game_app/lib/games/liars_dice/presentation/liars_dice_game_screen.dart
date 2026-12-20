@@ -104,6 +104,18 @@ class _LiarsDiceGameScreenState extends State<LiarsDiceGameScreen> {
   DiceBid? _lastSpokenBid;
   DicePhase? _lastSpokenPhase;
 
+  ChatProvider? _chatProvider;
+  RoomProvider? _roomProvider;
+  AuthProvider? _authProvider;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chatProvider = context.read<ChatProvider>();
+    _roomProvider = context.read<RoomProvider>();
+    _authProvider = context.read<AuthProvider>();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -484,18 +496,21 @@ class _LiarsDiceGameScreenState extends State<LiarsDiceGameScreen> {
     _stateSub.cancel();
     _socketSub?.cancel();
     _logScrollController.dispose();
-    try {
-      final chatProv = context.read<ChatProvider>();
+    final chatProv = _chatProvider;
+    final roomProv = _roomProvider;
+    final user = _authProvider?.user;
+    if (chatProv != null) {
       chatProv.clearThrowEvent();
       chatProv.clearRoomMessages();
       chatProv.switchChannel('WORLD');
       chatProv.setCurrentRoomCode(null);
-      final roomProv = context.read<RoomProvider>();
-      if (!roomProv.hasMinimizedRoom) {
-        final user = context.read<AuthProvider>().user;
-        roomProv.leaveRoom(user?.id, widget.roomCode, true);
-      }
-    } catch (_) {}
+    }
+    final isMinimized = roomProv?.hasMinimizedRoom ?? false;
+    if (!isMinimized) {
+      _engine.dispose();
+      widget.channel.dispose();
+      roomProv?.leaveRoom(user?.id, widget.roomCode, true);
+    }
     super.dispose();
   }
 

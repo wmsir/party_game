@@ -5,6 +5,19 @@ import 'package:flutter/foundation.dart';
 import '../core/storage/local_storage.dart';
 import 'api_service.dart';
 
+enum SocketStatus {
+  disconnected,
+  connecting,
+  connected,
+  reconnecting,
+}
+
+class _QueuedSocketMessage {
+  final Map<String, dynamic> payload;
+  final DateTime enqueuedAt;
+  const _QueuedSocketMessage(this.payload, this.enqueuedAt);
+}
+
 /// 真实 WebSocket 长连接即时通信服务
 /// 支持实时聊天、向对手扔道具物理广播、房间席位变动同步
 class SocketService {
@@ -13,12 +26,22 @@ class SocketService {
   SocketService._internal();
 
   static const String envWsUrl = String.fromEnvironment('WS_BASE_URL', defaultValue: '');
+  static const int _maxPendingQueueSize = 40;
+  static const Duration _pendingMessageTtl = Duration(seconds: 15);
+  static const List<int> _reconnectBackoffSeconds = [3, 6, 12, 30];
 
-  static const List<String> wsUrls = [
+  static const List<String> _prodWsUrls = [
+    'wss://fwpt.cn/party-game/ws',
+    'wss://fwpt.cn/ws',
+  ];
+
+  static const List<String> _debugWsUrls = [
     'wss://fwpt.cn/party-game/ws',
     'wss://fwpt.cn/ws',
     'ws://127.0.0.1:9001/ws',
   ];
+
+  static List<String> get wsUrls => kDebugMode ? _debugWsUrls : _prodWsUrls;
 
   List<String> _resolveWsUrls() {
     final resolved = <String>[];
@@ -29,7 +52,7 @@ class SocketService {
     final activeHttp = ApiService().activeBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (activeHttp.startsWith('https://')) {
       resolved.add('wss://${activeHttp.substring(8)}/ws');
-    } else if (activeHttp.startsWith('http://')) {
+    } else if (kDebugMode && activeHttp.startsWith('http://')) {
       resolved.add('ws://${activeHttp.substring(7)}/ws');
     }
     for (final fallback in wsUrls) {
@@ -44,6 +67,12 @@ class SocketService {
   Timer? _heartbeatTimer;
   Timer? _reconnectTimer;
   bool _isConnecting = false;
+  bool _isPaused = false;
+  int _reconnectAttempts = 0;
+
+  final ValueNotifier<SocketStatus> statusNotifier =
+      ValueNotifier<SocketStatus>(SocketStatus.disconnected);
+  SocketStatus get status => statusNotifier.value;
 
   final _messageController = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get messageStream => _messageController.stream;
@@ -51,9 +80,36 @@ class SocketService {
   String? _currentUserId;
   String? _currentNickname;
   Map<String, dynamic>? _lastJoinRoomMsg;
-  final List<Map<String, dynamic>> _pendingQueue = [];
+  final List<_QueuedSocketMessage> _pendingQueue = [];
 
   bool get isConnected => _socket != null && _socket!.readyState == WebSocket.open;
+
+  void _setStatus(SocketStatus next) {
+    if (statusNotifier.value != next) {
+      statusNotifier.value = next;
+    }
+  }
+
+  bool _isNonQueueableMessage(Map<String, dynamic> msg) {
+    final type = msg['type']?.toString() ?? '';
+    return type == 'PING' || type == 'HEARTBEAT_PONG' || type == 'GAME_ACTION';
+  }
+
+  void _enqueuePending(Map<String, dynamic> msg) {
+    if (_isNonQueueableMessage(msg)) return;
+    _pruneExpiredPending();
+    if (_pendingQueue.length >= _maxPendingQueueSize) {
+      _pendingQueue.removeAt(0);
+    }
+    _pendingQueue.add(_QueuedSocketMessage(msg, DateTime.now()));
+  }
+
+  void _pruneExpiredPending() {
+    final now = DateTime.now();
+    _pendingQueue.removeWhere(
+      (item) => now.difference(item.enqueuedAt) > _pendingMessageTtl,
+    );
+  }
 
   void initUser({required String userId, String? nickname}) {
     _currentUserId = userId;
@@ -65,8 +121,34 @@ class SocketService {
         'nickname': nickname ?? '玩家',
         'token': LocalStorage.getAuthToken() ?? '',
       });
-    } else {
+    } else if (!_isPaused) {
       connect(userId: userId, nickname: nickname);
+    }
+  }
+
+  /// 应用退入后台时暂停心跳和重连定时器，避免后台无意义耗电
+  void onAppPaused() {
+    _isPaused = true;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+  }
+
+  /// 应用恢复前台时恢复心跳或立即触发重连
+  void onAppResumed({String? userId, String? nickname}) {
+    _isPaused = false;
+    if (userId != null) {
+      _currentUserId = userId;
+      _currentNickname = nickname;
+    }
+    if (isConnected) {
+      _setStatus(SocketStatus.connected);
+      _startHeartbeat();
+      _flushPendingMessages();
+    } else {
+      _reconnectAttempts = 0;
+      connect(userId: _currentUserId, nickname: _currentNickname);
     }
   }
 
@@ -76,7 +158,10 @@ class SocketService {
       _currentNickname = nickname;
     }
 
+    if (_isPaused) return;
+
     if (isConnected) {
+      _setStatus(SocketStatus.connected);
       if (userId != null) {
         send({
           'type': 'INIT_USER',
@@ -91,13 +176,27 @@ class SocketService {
 
     if (_isConnecting) return;
     _isConnecting = true;
+    _setStatus(_reconnectAttempts > 0 ? SocketStatus.reconnecting : SocketStatus.connecting);
 
     for (final urlStr in _resolveWsUrls()) {
+      if (_isPaused) {
+        _isConnecting = false;
+        return;
+      }
       try {
         debugPrint('正在尝试建立 WebSocket 长连接: $urlStr');
         final socket = await WebSocket.connect(urlStr).timeout(const Duration(seconds: 4));
+        if (_isPaused) {
+          await socket.close();
+          _isConnecting = false;
+          return;
+        }
         _socket = socket;
         _isConnecting = false;
+        _reconnectAttempts = 0;
+        _reconnectTimer?.cancel();
+        _reconnectTimer = null;
+        _setStatus(SocketStatus.connected);
         debugPrint('🎉 WebSocket 连接成功: $urlStr');
 
         _startHeartbeat();
@@ -121,7 +220,7 @@ class SocketService {
           } catch (_) {}
         }
 
-        // 冲刷发送队列中积压的消息
+        // 冲刷发送队列中未过期的消息
         _flushPendingMessages();
 
         socket.listen(
@@ -131,7 +230,6 @@ class SocketService {
               if (raw is Map) {
                 final map = Map<String, dynamic>.from(raw);
                 if (map['type'] == 'HEARTBEAT_PING') {
-                  // 立即应答心跳 PONG，确保服务端会话永不超时断开
                   send({
                     'type': 'HEARTBEAT_PONG',
                     'userId': _currentUserId,
@@ -169,22 +267,24 @@ class SocketService {
       try {
         _socket!.add(jsonEncode(msg));
       } catch (_) {
-        _pendingQueue.add(msg);
+        _enqueuePending(msg);
       }
     } else {
-      // 队列缓存，保证连接建立后自动补发，绝不丢消息
-      _pendingQueue.add(msg);
-      connect(userId: _currentUserId, nickname: _currentNickname);
+      _enqueuePending(msg);
+      if (!_isPaused) {
+        connect(userId: _currentUserId, nickname: _currentNickname);
+      }
     }
   }
 
   void _flushPendingMessages() {
+    _pruneExpiredPending();
     while (_pendingQueue.isNotEmpty && isConnected) {
-      final msg = _pendingQueue.removeAt(0);
+      final entry = _pendingQueue.removeAt(0);
       try {
-        _socket!.add(jsonEncode(msg));
+        _socket!.add(jsonEncode(entry.payload));
       } catch (_) {
-        _pendingQueue.insert(0, msg);
+        _pendingQueue.insert(0, entry);
         break;
       }
     }
@@ -192,7 +292,12 @@ class SocketService {
 
   void _startHeartbeat() {
     _heartbeatTimer?.cancel();
+    if (_isPaused) return;
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (t) {
+      if (_isPaused) {
+        t.cancel();
+        return;
+      }
       if (isConnected) {
         send({'type': 'PING'});
       }
@@ -202,12 +307,26 @@ class SocketService {
   void _onDisconnected() {
     _socket = null;
     _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    if (_isPaused) {
+      _setStatus(SocketStatus.disconnected);
+      return;
+    }
     _scheduleReconnect();
   }
 
   void _scheduleReconnect() {
+    if (_isPaused) {
+      _setStatus(SocketStatus.disconnected);
+      return;
+    }
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(seconds: 6), () {
+    final idx = _reconnectAttempts.clamp(0, _reconnectBackoffSeconds.length - 1);
+    final delaySec = _reconnectBackoffSeconds[idx];
+    _reconnectAttempts += 1;
+    _setStatus(SocketStatus.reconnecting);
+    debugPrint('WebSocket 将在 ${delaySec}s 后执行第 $_reconnectAttempts 次退避重连');
+    _reconnectTimer = Timer(Duration(seconds: delaySec), () {
       connect(userId: _currentUserId, nickname: _currentNickname);
     });
   }
@@ -216,5 +335,6 @@ class SocketService {
     _heartbeatTimer?.cancel();
     _reconnectTimer?.cancel();
     _socket?.close();
+    _setStatus(SocketStatus.disconnected);
   }
 }

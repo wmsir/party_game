@@ -58,6 +58,28 @@ class _UndercoverGameScreenState extends State<UndercoverGameScreen> {
   Timer? _autoPlayTimer;
   bool _hasSettledGameOver = false;
 
+  ChatProvider? _chatProvider;
+  RoomProvider? _roomProvider;
+  AuthProvider? _authProvider;
+
+  String get _effectiveRoomCode =>
+      (widget.roomCode != null && widget.roomCode!.isNotEmpty)
+          ? widget.roomCode!
+          : 'UNDERCOVER-LOCAL';
+
+  String? get _effectivePlayerId =>
+      (widget.myPlayerId != null && widget.myPlayerId!.isNotEmpty)
+          ? widget.myPlayerId
+          : _authProvider?.user?.id;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chatProvider = context.read<ChatProvider>();
+    _roomProvider = context.read<RoomProvider>();
+    _authProvider = context.read<AuthProvider>();
+  }
+
   bool _resolveIsMeUndercover() {
     if (_onlineMyWord != null) return _onlineIsUndercover;
     if (_engine.players.isEmpty) return false;
@@ -99,7 +121,7 @@ class _UndercoverGameScreenState extends State<UndercoverGameScreen> {
             },
             onExit: () {
               final user = context.read<AuthProvider>().user;
-              context.read<RoomProvider>().leaveRoom(user?.id, widget.roomCode ?? 'UNDERCOVER-1');
+              context.read<RoomProvider>().leaveRoom(widget.myPlayerId ?? user?.id, _effectiveRoomCode);
               Navigator.of(context).popUntil((route) => route.isFirst);
             },
           );
@@ -177,12 +199,16 @@ class _UndercoverGameScreenState extends State<UndercoverGameScreen> {
     final roomProv = Provider.of<RoomProvider>(context, listen: false);
     roomProv.registerActiveSession(
       ActiveRoomSession(
-        roomCode: 'UNDERCOVER-1',
+        roomCode: _effectiveRoomCode,
         gameType: 'undercover',
         gameTitle: '谁是卧底',
         gameIcon: '🕵️',
         isMinimized: true,
-        screenBuilder: (_) => UndercoverGameScreen(playerConfigs: widget.playerConfigs),
+        screenBuilder: (_) => UndercoverGameScreen(
+          playerConfigs: widget.playerConfigs,
+          roomCode: widget.roomCode,
+          myPlayerId: widget.myPlayerId,
+        ),
       ),
     );
     Navigator.of(context).popUntil((route) => route.isFirst);
@@ -394,18 +420,18 @@ class _UndercoverGameScreenState extends State<UndercoverGameScreen> {
     _countdownTimer?.cancel();
     _autoPlayTimer?.cancel();
     GameSoundService().stopBgm();
-    try {
-      final chatProv = context.read<ChatProvider>();
+    final chatProv = _chatProvider;
+    final roomProv = _roomProvider;
+    if (chatProv != null) {
       chatProv.clearThrowEvent();
       chatProv.clearRoomMessages();
       chatProv.switchChannel('WORLD');
       chatProv.setCurrentRoomCode(null);
-      final roomProv = context.read<RoomProvider>();
-      if (!roomProv.hasMinimizedRoom) {
-        final user = context.read<AuthProvider>().user;
-        roomProv.leaveRoom(user?.id, widget.roomCode ?? 'UNDERCOVER-1');
-      }
-    } catch (_) {}
+    }
+    final isMinimized = roomProv?.hasMinimizedRoom ?? false;
+    if (!isMinimized) {
+      roomProv?.leaveRoom(_effectivePlayerId, _effectiveRoomCode);
+    }
     super.dispose();
   }
 
@@ -474,7 +500,7 @@ class _UndercoverGameScreenState extends State<UndercoverGameScreen> {
               Navigator.pop(ctx);
               final user = Provider.of<AuthProvider>(context, listen: false).user;
               final roomProv = Provider.of<RoomProvider>(context, listen: false);
-              roomProv.leaveRoom(user?.id, 'UNDERCOVER-1');
+              roomProv.leaveRoom(widget.myPlayerId ?? user?.id, _effectiveRoomCode);
               Navigator.of(context).popUntil((route) => route.isFirst);
             },
             child: const Text('🚪 强制退出'),

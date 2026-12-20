@@ -51,6 +51,19 @@ class _PartyWheelScreenState extends State<PartyWheelScreen> with SingleTickerPr
   // AI 托管自动旋转模式
   bool _isAutoPlay = false;
   Timer? _autoPlayTimer;
+  Timer? _spinTimeoutTimer;
+
+  ChatProvider? _chatProvider;
+  RoomProvider? _roomProvider;
+  AuthProvider? _authProvider;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chatProvider = context.read<ChatProvider>();
+    _roomProvider = context.read<RoomProvider>();
+    _authProvider = context.read<AuthProvider>();
+  }
 
   void _toggleAutoPlay() {
     setState(() {
@@ -174,22 +187,24 @@ class _PartyWheelScreenState extends State<PartyWheelScreen> with SingleTickerPr
   void dispose() {
     _socketSub?.cancel();
     _autoPlayTimer?.cancel();
+    _spinTimeoutTimer?.cancel();
     _activeCurve?.dispose();
     _activeCurve = null;
     GameSoundService().stopBgm();
     _controller.dispose();
-    try {
-      final chatProv = context.read<ChatProvider>();
+    final chatProv = _chatProvider;
+    final roomProv = _roomProvider;
+    final user = _authProvider?.user;
+    if (chatProv != null) {
       chatProv.clearThrowEvent();
       chatProv.clearRoomMessages();
       chatProv.switchChannel('WORLD');
       chatProv.setCurrentRoomCode(null);
-      final roomProv = context.read<RoomProvider>();
-      if (!roomProv.hasMinimizedRoom) {
-        final user = context.read<AuthProvider>().user;
-        roomProv.leaveRoom(user?.id, widget.roomCode ?? 'WHEEL-1');
-      }
-    } catch (_) {}
+    }
+    final isMinimized = roomProv?.hasMinimizedRoom ?? false;
+    if (!isMinimized) {
+      roomProv?.leaveRoom(user?.id, widget.roomCode ?? 'WHEEL-1');
+    }
     super.dispose();
   }
 
@@ -198,6 +213,18 @@ class _PartyWheelScreenState extends State<PartyWheelScreen> with SingleTickerPr
 
     if (widget.roomCode != null && widget.roomCode!.isNotEmpty && SocketService().isConnected) {
       setState(() => _isSpinning = true);
+      _spinTimeoutTimer?.cancel();
+      _spinTimeoutTimer = Timer(const Duration(seconds: 6), () {
+        if (!mounted || !_isSpinning) return;
+        setState(() => _isSpinning = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('转盘同步响应超时，请检查网络后重试'),
+            backgroundColor: Color(0xFFEF4444),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      });
       final user = context.read<AuthProvider>().user;
       SocketService().send({
         'type': 'GAME_ACTION',
@@ -219,6 +246,9 @@ class _PartyWheelScreenState extends State<PartyWheelScreen> with SingleTickerPr
     String? serverContent,
     String? spinnerName,
   }) {
+    _spinTimeoutTimer?.cancel();
+    _spinTimeoutTimer = null;
+
     setState(() {
       _isSpinning = true;
       _selectedSegment = null;
@@ -251,9 +281,7 @@ class _PartyWheelScreenState extends State<PartyWheelScreen> with SingleTickerPr
       begin: startAngle,
       end: targetAngle,
     ).animate(_activeCurve!)..addListener(() {
-      setState(() {
-        _currentAngle = _animation.value;
-      });
+      _currentAngle = _animation.value;
       final currentSeg = (_currentAngle / segAngle).floor();
       if (currentSeg != lastTickSegment) {
         lastTickSegment = currentSeg;
@@ -261,7 +289,14 @@ class _PartyWheelScreenState extends State<PartyWheelScreen> with SingleTickerPr
       }
     })..addStatusListener((status) {
       if (status == AnimationStatus.completed) {
-        _isSpinning = false;
+        _currentAngle = targetAngle;
+        if (mounted) {
+          setState(() {
+            _isSpinning = false;
+          });
+        } else {
+          _isSpinning = false;
+        }
         GameSoundService().playVictory();
         _calculateResult(forcedIdx: targetIdx);
         _scheduleNextAutoSpin();
@@ -744,9 +779,16 @@ class _PartyWheelScreenState extends State<PartyWheelScreen> with SingleTickerPr
                         ),
                       ),
 
-                      // 转盘本体
-                      Transform.rotate(
-                        angle: _currentAngle,
+                      // 转盘本体（使用 AnimatedBuilder 局部驱动旋转，杜绝 60fps 全页 setState）
+                      AnimatedBuilder(
+                        animation: _controller,
+                        builder: (context, child) {
+                          final angle = _controller.isAnimating ? _animation.value : _currentAngle;
+                          return Transform.rotate(
+                            angle: angle,
+                            child: child,
+                          );
+                        },
                         child: CustomPaint(
                           size: Size(wheelDiameter, wheelDiameter),
                           painter: _WheelPainter(segments: _segments),

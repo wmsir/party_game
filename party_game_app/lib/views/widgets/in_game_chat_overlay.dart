@@ -39,6 +39,13 @@ class _InGameChatOverlayState extends State<InGameChatOverlay> {
   int _lastMsgCount = 0;
 
   Offset? _pillPosition;
+  ChatProvider? _chatProvider;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chatProvider = context.read<ChatProvider>();
+  }
 
   static const List<String> _quickPhrases = [
     '快点吧，我等到花儿都谢了！',
@@ -65,12 +72,12 @@ class _InGameChatOverlayState extends State<InGameChatOverlay> {
   void dispose() {
     _textCtrl.dispose();
     _scrollCtrl.dispose();
-    try {
-      final chatProv = context.read<ChatProvider>();
+    final chatProv = _chatProvider;
+    if (chatProv != null) {
       chatProv.clearRoomMessages();
       chatProv.switchChannel('WORLD');
       chatProv.setCurrentRoomCode(null);
-    } catch (_) {}
+    }
     super.dispose();
   }
 

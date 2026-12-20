@@ -29,6 +29,7 @@ import '../commercial/global_blessing_dialog.dart';
 import '../widgets/scan_qr_dialog.dart';
 import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
+import '../../services/socket_service.dart';
 import '../../models/game_room_model.dart';
 import '../../main.dart';
 
@@ -39,9 +40,10 @@ class PartyHallView extends StatefulWidget {
   State<PartyHallView> createState() => _PartyHallViewState();
 }
 
-class _PartyHallViewState extends State<PartyHallView> {
+class _PartyHallViewState extends State<PartyHallView> with WidgetsBindingObserver {
   Map<String, dynamic>? _serverActiveRoom;
   Timer? _activeRoomPollTimer;
+  bool _isBackgrounded = false;
   String _selectedCategory = 'all';
 
   void _showGameRulesModal(BuildContext context, String gameType) {
@@ -163,6 +165,7 @@ class _PartyHallViewState extends State<PartyHallView> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<RoomProvider>().refreshRooms();
@@ -171,14 +174,38 @@ class _PartyHallViewState extends State<PartyHallView> {
         ChatService().syncRecentBroadcasts();
       }
     });
-    // 每 5 秒轮询一次活跃房间状态，保证多端退出后立即展示
-    _activeRoomPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (mounted) _fetchServerActiveRoom();
+    _startActiveRoomPoller();
+  }
+
+  void _startActiveRoomPoller() {
+    _activeRoomPollTimer?.cancel();
+    if (_isBackgrounded) return;
+    // 仅在已登录、前台运行且 WebSocket 未连接时执行 HTTP 降级轮询
+    _activeRoomPollTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (!mounted || _isBackgrounded) return;
+      if (SocketService().isConnected) return;
+      _fetchServerActiveRoom();
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      _isBackgrounded = true;
+      _activeRoomPollTimer?.cancel();
+      _activeRoomPollTimer = null;
+    } else if (state == AppLifecycleState.resumed) {
+      _isBackgrounded = false;
+      if (mounted) {
+        _fetchServerActiveRoom();
+        _startActiveRoomPoller();
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _activeRoomPollTimer?.cancel();
     super.dispose();
   }

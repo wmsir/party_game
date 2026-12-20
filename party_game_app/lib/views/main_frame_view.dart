@@ -15,6 +15,8 @@ import 'friends/friends_view.dart';
 import 'hall/party_hall_view.dart';
 import 'profile/profile_view.dart';
 import 'widgets/mini_room_floating_widget.dart';
+import '../models/chat_message_model.dart';
+import '../services/friend_service.dart';
 import '../services/socket_service.dart';
 
 class MainFrameView extends StatefulWidget {
@@ -26,6 +28,7 @@ class MainFrameView extends StatefulWidget {
 
 class _MainFrameViewState extends State<MainFrameView> with WidgetsBindingObserver {
   String _lastCheckedClipboard = '';
+  bool _hasCheckedInitialClipboard = false;
   int _currentIndex = 0;
   DateTime? _lastBackPressedAt;
 
@@ -34,13 +37,21 @@ class _MainFrameViewState extends State<MainFrameView> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final auth = Provider.of<AuthProvider>(context, listen: false);
       final myUser = auth.user;
       if (myUser != null && myUser.id.isNotEmpty) {
         Provider.of<FriendProvider>(context, listen: false).refresh(myUser.id);
+        FriendService().setAppBackgrounded(false);
+        SocketService().onAppResumed(userId: myUser.id, nickname: myUser.nickname);
       }
-      Provider.of<ChatProvider>(context, listen: false).syncRecentBroadcasts();
-      _checkClipboardForRoomInvite();
+      final chatProv = Provider.of<ChatProvider>(context, listen: false);
+      chatProv.setAppBackgrounded(false);
+      chatProv.syncRecentBroadcasts();
+      if (!_hasCheckedInitialClipboard) {
+        _hasCheckedInitialClipboard = true;
+        _checkClipboardForRoomInvite();
+      }
     });
   }
 
@@ -52,17 +63,26 @@ class _MainFrameViewState extends State<MainFrameView> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _checkClipboardForRoomInvite();
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      SocketService().onAppPaused();
+      FriendService().setAppBackgrounded(true);
+      try {
+        Provider.of<ChatProvider>(context, listen: false).setAppBackgrounded(true);
+      } catch (_) {}
+    } else if (state == AppLifecycleState.resumed) {
+      // 不在每次 resumed 时无条件读取系统剪贴板，避免反复弹出系统隐私提示
       try {
         final auth = Provider.of<AuthProvider>(context, listen: false);
         final myUser = auth.user;
+        FriendService().setAppBackgrounded(false);
         if (myUser != null && myUser.id.isNotEmpty) {
-          SocketService().connect(userId: myUser.id, nickname: myUser.nickname);
+          SocketService().onAppResumed(userId: myUser.id, nickname: myUser.nickname);
         } else {
-          SocketService().connect();
+          SocketService().onAppResumed();
         }
-        Provider.of<ChatProvider>(context, listen: false).syncRecentBroadcasts();
+        final chatProv = Provider.of<ChatProvider>(context, listen: false);
+        chatProv.setAppBackgrounded(false);
+        chatProv.syncRecentBroadcasts();
       } catch (_) {}
     }
   }
@@ -226,12 +246,65 @@ class _MainFrameViewState extends State<MainFrameView> with WidgetsBindingObserv
     }
   }
 
+  Widget _buildSocketStatusBanner() {
+    return ValueListenableBuilder<SocketStatus>(
+      valueListenable: SocketService().statusNotifier,
+      builder: (context, status, _) {
+        if (status != SocketStatus.reconnecting) {
+          return const SizedBox.shrink();
+        }
+        return Material(
+          color: const Color(0xFFF59E0B),
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      '网络波动，正在自动重连在线大厅...',
+                      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () {
+                      final user = Provider.of<AuthProvider>(context, listen: false).user;
+                      SocketService().onAppResumed(userId: user?.id, nickname: user?.nickname);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        '立即重连',
+                        style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final friendProv = Provider.of<FriendProvider>(context);
-    final chatProv = Provider.of<ChatProvider>(context);
-    final unreadFriends = friendProv.totalUnreadCount;
-    final throwEvent = chatProv.lastThrowEvent;
     final isDark = AppColors.isDarkMode(context);
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.primary;
     final cardBg = AppColors.adaptiveCard(context);
@@ -271,111 +344,121 @@ class _MainFrameViewState extends State<MainFrameView> with WidgetsBindingObserv
           children: [
             Scaffold(
               backgroundColor: AppColors.adaptiveBg(context),
-              body: isWide
-                  ? Row(
-                      children: [
-                        SafeArea(
-                          right: false,
-                          child: NavigationRail(
-                          selectedIndex: _currentIndex,
-                          onDestinationSelected: _onNavSelected,
-                          backgroundColor: cardBg,
-                          useIndicator: true,
-                          indicatorColor: primaryColor.withValues(alpha: 0.14),
-                          labelType: NavigationRailLabelType.all,
-                          leading: Padding(
-                            padding: const EdgeInsets.only(top: 12, bottom: 10),
-                            child: Column(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [AppColors.primary, AppColors.accent],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
+              body: Column(
+                children: [
+                  _buildSocketStatusBanner(),
+                  Expanded(
+                    child: isWide
+                        ? Row(
+                            children: [
+                              SafeArea(
+                                right: false,
+                                child: Selector<FriendProvider, int>(
+                                  selector: (_, fp) => fp.totalUnreadCount,
+                                  builder: (_, unreadFriends, __) => NavigationRail(
+                                    selectedIndex: _currentIndex,
+                                    onDestinationSelected: _onNavSelected,
+                                    backgroundColor: cardBg,
+                                    useIndicator: true,
+                                    indicatorColor: primaryColor.withValues(alpha: 0.14),
+                                    labelType: NavigationRailLabelType.all,
+                                    leading: Padding(
+                                      padding: const EdgeInsets.only(top: 12, bottom: 10),
+                                      child: Column(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              gradient: const LinearGradient(
+                                                colors: [AppColors.primary, AppColors.accent],
+                                                begin: Alignment.topLeft,
+                                                end: Alignment.bottomRight,
+                                              ),
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: const Text('🎲', style: TextStyle(fontSize: 20)),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '聚会吧',
+                                            style: TextStyle(
+                                              color: primaryColor,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                    borderRadius: BorderRadius.circular(12),
+                                    selectedIconTheme: IconThemeData(color: primaryColor),
+                                    unselectedIconTheme: IconThemeData(color: mutedColor),
+                                    selectedLabelTextStyle: TextStyle(
+                                      color: primaryColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    unselectedLabelTextStyle: TextStyle(
+                                      color: mutedColor,
+                                      fontSize: 12,
+                                    ),
+                                    destinations: [
+                                      const NavigationRailDestination(
+                                        icon: Icon(Icons.casino_outlined),
+                                        selectedIcon: Icon(Icons.casino),
+                                        label: Text('大厅'),
+                                      ),
+                                      const NavigationRailDestination(
+                                        icon: Icon(Icons.chat_bubble_outline),
+                                        selectedIcon: Icon(Icons.chat_bubble),
+                                        label: Text('广场'),
+                                      ),
+                                      const NavigationRailDestination(
+                                        icon: Icon(Icons.storefront_outlined),
+                                        selectedIcon: Icon(Icons.storefront),
+                                        label: Text('商城'),
+                                      ),
+                                      NavigationRailDestination(
+                                        icon: Badge(
+                                          isLabelVisible: unreadFriends > 0,
+                                          label: Text('$unreadFriends'),
+                                          backgroundColor: AppColors.secondary,
+                                          child: const Icon(Icons.people_alt_outlined),
+                                        ),
+                                        selectedIcon: Badge(
+                                          isLabelVisible: unreadFriends > 0,
+                                          label: Text('$unreadFriends'),
+                                          backgroundColor: AppColors.secondary,
+                                          child: const Icon(Icons.people_alt),
+                                        ),
+                                        label: const Text('好友'),
+                                      ),
+                                      const NavigationRailDestination(
+                                        icon: Icon(Icons.person_outline),
+                                        selectedIcon: Icon(Icons.person),
+                                        label: Text('我的'),
+                                      ),
+                                    ],
                                   ),
-                                  alignment: Alignment.center,
-                                  child: const Text('🎲', style: TextStyle(fontSize: 20)),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '聚会吧',
-                                  style: TextStyle(
-                                    color: primaryColor,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                              ),
+                              VerticalDivider(thickness: 1, width: 1, color: borderColor),
+                              Expanded(
+                                child: IndexedStack(
+                                  index: _currentIndex,
+                                  children: _pages,
                                 ),
-                              ],
-                            ),
-                          ),
-                          selectedIconTheme: IconThemeData(color: primaryColor),
-                          unselectedIconTheme: IconThemeData(color: mutedColor),
-                          selectedLabelTextStyle: TextStyle(
-                            color: primaryColor,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          unselectedLabelTextStyle: TextStyle(
-                            color: mutedColor,
-                            fontSize: 12,
-                          ),
-                          destinations: [
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.casino_outlined),
-                              selectedIcon: Icon(Icons.casino),
-                              label: Text('大厅'),
-                            ),
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.chat_bubble_outline),
-                              selectedIcon: Icon(Icons.chat_bubble),
-                              label: Text('广场'),
-                            ),
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.storefront_outlined),
-                              selectedIcon: Icon(Icons.storefront),
-                              label: Text('商城'),
-                            ),
-                            NavigationRailDestination(
-                              icon: Badge(
-                                isLabelVisible: unreadFriends > 0,
-                                label: Text('$unreadFriends'),
-                                backgroundColor: AppColors.secondary,
-                                child: const Icon(Icons.people_alt_outlined),
                               ),
-                              selectedIcon: Badge(
-                                isLabelVisible: unreadFriends > 0,
-                                label: Text('$unreadFriends'),
-                                backgroundColor: AppColors.secondary,
-                                child: const Icon(Icons.people_alt),
-                              ),
-                              label: const Text('好友'),
-                            ),
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.person_outline),
-                              selectedIcon: Icon(Icons.person),
-                              label: Text('我的'),
-                            ),
-                          ],
-                        ),
-                        ),
-                        VerticalDivider(thickness: 1, width: 1, color: borderColor),
-                        Expanded(
-                          child: IndexedStack(
+                            ],
+                          )
+                        : IndexedStack(
                             index: _currentIndex,
                             children: _pages,
                           ),
-                        ),
-                      ],
-                    )
-                  : IndexedStack(
-                      index: _currentIndex,
-                      children: _pages,
-                    ),
+                  ),
+                ],
+              ),
               bottomNavigationBar: isWide
                   ? null
                   : Container(
@@ -390,64 +473,74 @@ class _MainFrameViewState extends State<MainFrameView> with WidgetsBindingObserv
                           ),
                         ],
                       ),
-                      child: NavigationBar(
-                        height: 66,
-                        selectedIndex: _currentIndex,
-                        onDestinationSelected: _onNavSelected,
-                        backgroundColor: cardBg,
-                        indicatorColor: primaryColor.withValues(alpha: 0.14),
-                        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                        destinations: [
-                          const NavigationDestination(
-                            icon: Icon(Icons.casino_outlined),
-                            selectedIcon: Icon(Icons.casino),
-                            label: '大厅',
-                          ),
-                          const NavigationDestination(
-                            icon: Icon(Icons.chat_bubble_outline),
-                            selectedIcon: Icon(Icons.chat_bubble),
-                            label: '广场',
-                          ),
-                          const NavigationDestination(
-                            icon: Icon(Icons.storefront_outlined),
-                            selectedIcon: Icon(Icons.storefront),
-                            label: '商城',
-                          ),
-                          NavigationDestination(
-                            icon: Badge(
-                              isLabelVisible: unreadFriends > 0,
-                              label: Text('$unreadFriends'),
-                              backgroundColor: AppColors.secondary,
-                              child: const Icon(Icons.people_alt_outlined),
+                      child: Selector<FriendProvider, int>(
+                        selector: (_, fp) => fp.totalUnreadCount,
+                        builder: (_, unreadFriends, __) => NavigationBar(
+                          height: 66,
+                          selectedIndex: _currentIndex,
+                          onDestinationSelected: _onNavSelected,
+                          backgroundColor: cardBg,
+                          indicatorColor: primaryColor.withValues(alpha: 0.14),
+                          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                          destinations: [
+                            const NavigationDestination(
+                              icon: Icon(Icons.casino_outlined),
+                              selectedIcon: Icon(Icons.casino),
+                              label: '大厅',
                             ),
-                            selectedIcon: Badge(
-                              isLabelVisible: unreadFriends > 0,
-                              label: Text('$unreadFriends'),
-                              backgroundColor: AppColors.secondary,
-                              child: const Icon(Icons.people_alt),
+                            const NavigationDestination(
+                              icon: Icon(Icons.chat_bubble_outline),
+                              selectedIcon: Icon(Icons.chat_bubble),
+                              label: '广场',
                             ),
-                            label: '好友',
-                          ),
-                          const NavigationDestination(
-                            icon: Icon(Icons.person_outline),
-                            selectedIcon: Icon(Icons.person),
-                            label: '我的',
-                          ),
-                        ],
+                            const NavigationDestination(
+                              icon: Icon(Icons.storefront_outlined),
+                              selectedIcon: Icon(Icons.storefront),
+                              label: '商城',
+                            ),
+                            NavigationDestination(
+                              icon: Badge(
+                                isLabelVisible: unreadFriends > 0,
+                                label: Text('$unreadFriends'),
+                                backgroundColor: AppColors.secondary,
+                                child: const Icon(Icons.people_alt_outlined),
+                              ),
+                              selectedIcon: Badge(
+                                isLabelVisible: unreadFriends > 0,
+                                label: Text('$unreadFriends'),
+                                backgroundColor: AppColors.secondary,
+                                child: const Icon(Icons.people_alt),
+                              ),
+                              label: '好友',
+                            ),
+                            const NavigationDestination(
+                              icon: Icon(Icons.person_outline),
+                              selectedIcon: Icon(Icons.person),
+                              label: '我的',
+                            ),
+                          ],
+                        ),
                       ),
                     ),
             ),
 
-            // 全局全服盛典特效层 (注意：房间内普通道具严禁在大厅播放，仅限全服特效！)
-            if (throwEvent != null && throwEvent.isGlobal)
-              Positioned.fill(
-                child: InteractiveThrowOverlay(
-                  event: throwEvent,
-                  onComplete: () {
-                    chatProv.clearThrowEvent();
-                  },
-                ),
-              ),
+            // 全局全服盛典特效层 (使用 Selector 精准监听，避免普通聊天导致主框架整树重建)
+            Selector<ChatProvider, ChatMessageModel?>(
+              selector: (_, cp) => cp.lastThrowEvent,
+              builder: (ctx, throwEvent, _) {
+                if (throwEvent == null || !throwEvent.isGlobal) {
+                  return const SizedBox.shrink();
+                }
+                return Positioned.fill(
+                  child: InteractiveThrowOverlay(
+                    event: throwEvent,
+                    onComplete: () {
+                      ctx.read<ChatProvider>().clearThrowEvent();
+                    },
+                  ),
+                );
+              },
+            ),
 
             // 全局常驻最小化房间悬浮挂件 (点击可随时重返正在进行的对决)
             const MiniRoomFloatingWidget(),
