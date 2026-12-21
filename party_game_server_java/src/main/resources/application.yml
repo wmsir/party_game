@@ -1,5 +1,6 @@
 server:
   port: 9001
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
   shutdown: graceful
   compression:
     enabled: true
